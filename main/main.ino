@@ -55,8 +55,6 @@ static void sample_step(void)
 {
   uint16_t dist_mm = 0;
   bool valid = hal_sensor_read_mm(&dist_mm);
-  /* The sensor is powered only while it is needed. */
-  hal_sensor_power(false);
 
   /* A returned reading that is outside the physical sensor range is invalid.
    * Invalid readings are handled as sensor faults by the control module. */

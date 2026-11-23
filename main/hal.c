@@ -14,7 +14,6 @@
  * Derived timing constants and compile-time checks
  * --------------------------------------------------------------------- */
 #define TICK_COUNTS          ((TICK_TC_HZ * SAMPLE_PERIOD_MS + 500UL) / 1000UL)   /* 205 */
-#define SENSOR_WARMUP_COUNTS ((TICK_TC_HZ * SENSOR_WARMUP_MS + 999UL) / 1000UL)
 #define ECHO_TIMEOUT_TICKS   ((uint32_t)ECHO_TIMEOUT_US * ECHO_TICKS_PER_US)
 #define TRIG_PULSE_TICKS     ((uint32_t)TRIG_PULSE_US * ECHO_TICKS_PER_US)
 
@@ -22,9 +21,6 @@
  * into the selected timer or clock setup. */
 #if TICK_COUNTS < 2 || TICK_COUNTS > 256
 #error "SAMPLE_PERIOD_MS does not fit the 8-bit TC3 counter at this prescaler"
-#endif
-#if SENSOR_WARMUP_COUNTS + 1 >= TICK_COUNTS
-#error "SENSOR_WARMUP_MS is longer than the sample period"
 #endif
 #if (F_CPU / 16UL / 1000000UL) != ECHO_TICKS_PER_US
 #error "ECHO_TICKS_PER_US must equal F_CPU / 16 / 1 MHz"
@@ -39,8 +35,6 @@
 #define RELAY_ACTIVE_LEVEL      (RELAY_ACTIVE_LOW ? 0 : 1)
 #define BUZZER_ON_LEVEL         (BUZZER_ACTIVE_HIGH ? 1 : 0)
 #define BUZZER_OFF_LEVEL        (BUZZER_ACTIVE_HIGH ? 0 : 1)
-#define SENSOR_PWR_ON_LEVEL     (SENSOR_PWR_ACTIVE_HIGH ? 1 : 0)
-#define SENSOR_PWR_OFF_LEVEL    (SENSOR_PWR_ACTIVE_HIGH ? 0 : 1)
 
 /* ---------------------------------------------------------------------
  * State shared with the ISR
@@ -64,7 +58,6 @@ static pin_t s_echo;
 static pin_t s_valveIn;
 static pin_t s_valveOut;
 static pin_t s_buzzer;
-static pin_t s_sensorPwr;
 
 static pin_t pin_from_arduino(uint8_t arduinoPin)
 {
@@ -160,7 +153,6 @@ static void tc4_init(void)
 /* ---------------------------------------------------------------------
  * TC3: 100 ms sample timer, 8-bit mode, runs in STANDBY
  *   OVF  (every 100 ms)         -> trigger the sensor, flag the main loop
- *   MC0  (warm-up before OVF)   -> switch the sensor supply on
  * --------------------------------------------------------------------- */
 static inline void tc3_wait_sync(void)
 {
@@ -202,29 +194,14 @@ static void tc3_init(void)
   TC3->COUNT8.PER.reg = (uint8_t)(TICK_COUNTS - 1);      /* OVF every TICK_COUNTS counts */
   tc3_wait_sync();
 
-  uint8_t inten = TC_INTENSET_OVF;
-#if SENSOR_POWER_GATING
-  TC3->COUNT8.CC[0].reg = (uint8_t)(TICK_COUNTS - SENSOR_WARMUP_COUNTS);
-  tc3_wait_sync();
-  inten |= TC_INTENSET_MC0;
-#endif
-  TC3->COUNT8.INTFLAG.reg  = TC_INTFLAG_OVF | TC_INTFLAG_MC0;   /* clear stale flags */
-  TC3->COUNT8.INTENSET.reg = inten;
+  TC3->COUNT8.INTFLAG.reg  = TC_INTFLAG_OVF;   /* clear stale overflow flag */
+  TC3->COUNT8.INTENSET.reg = TC_INTENSET_OVF;
 
   NVIC_DisableIRQ(TC3_IRQn);
   NVIC_ClearPendingIRQ(TC3_IRQn);
   NVIC_SetPriority(TC3_IRQn, 0);
   NVIC_EnableIRQ(TC3_IRQn);
   /* The counter is enabled in hal_start_sampling(). */
-}
-
-void hal_sensor_power(bool on)
-{
-#if SENSOR_POWER_GATING
-  gpio_write(&s_sensorPwr, on ? SENSOR_PWR_ON_LEVEL : SENSOR_PWR_OFF_LEVEL);
-#else
-  (void)on;
-#endif
 }
 
 /* 12 us trigger pulse; the time base is TC4, restarted here so that TC4 = 0
@@ -246,10 +223,6 @@ void TC3_Handler(void)
    * sensor conversion, filtering and state-machine logic without ISR delays. */
   const uint8_t flags = TC3->COUNT8.INTFLAG.reg;
 
-  if (flags & TC_INTFLAG_MC0) {
-    TC3->COUNT8.INTFLAG.reg = TC_INTFLAG_MC0;
-    hal_sensor_power(true);
-  }
   if (flags & TC_INTFLAG_OVF) {
     TC3->COUNT8.INTFLAG.reg = TC_INTFLAG_OVF;
     s_tick = s_tick + 1;
@@ -271,16 +244,12 @@ void hal_init(void)
   s_valveIn   = pin_from_arduino(PIN_VALVE_IN);
   s_valveOut  = pin_from_arduino(PIN_VALVE_OUT);
   s_buzzer    = pin_from_arduino(PIN_BUZZER);
-  s_sensorPwr = pin_from_arduino(PIN_SENSOR_PWR);
 
   /* 1. Outputs first, straight into the safe state: valves closed, buzzer off */
   gpio_cfg_output(&s_valveIn,  RELAY_INACTIVE_LEVEL);
   gpio_cfg_output(&s_valveOut, RELAY_INACTIVE_LEVEL);
   gpio_cfg_output(&s_buzzer,   BUZZER_OFF_LEVEL);
   gpio_cfg_output(&s_trig,     false);
-#if SENSOR_POWER_GATING
-  gpio_cfg_output(&s_sensorPwr, SENSOR_PWR_OFF_LEVEL);
-#endif
   gpio_cfg_input_pulldown(&s_echo);
 
   /* 2. Energy: Wi-Fi module in reset, USB detached, unused clocks off */
@@ -314,7 +283,6 @@ void hal_init(void)
 
 void hal_start_sampling(void)
 {
-  hal_sensor_power(true);                            /* >= one full period of warm-up before the first trigger */
   TC3->COUNT8.CTRLA.reg |= TC_CTRLA_ENABLE;
   tc3_wait_sync();
 }

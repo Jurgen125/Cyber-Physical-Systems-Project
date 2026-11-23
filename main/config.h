@@ -21,11 +21,6 @@
 #define DEBUG_SERIAL            1
 #define DEBUG_PRINT_PERIOD_TICKS 5      /* print every 5th sample (2 Hz)   */
 
-/* 1: the HC-SR04 supply is switched by PIN_SENSOR_PWR (needs a load switch
- *    or P-MOSFET on the sensor's VCC). 0: sensor is always powered. */
-#define SENSOR_POWER_GATING     1
-#define SENSOR_WARMUP_MS        10      /* power-on lead time before trigger */
-
 /* 1: hold the NINA Wi-Fi module in reset (saves current until the web
  *    server is added). */
 #define HOLD_WIFI_IN_RESET      1
@@ -45,7 +40,6 @@
 #define PIN_VALVE_IN    3       /* relay 1: inflow valve                    */
 #define PIN_VALVE_OUT   4       /* relay 2: outflow valve                   */
 #define PIN_BUZZER      5       /* alarm buzzer                             */
-#define PIN_SENSOR_PWR  0       /* sensor supply switch (if gating enabled) */
 
 /* ======================================================================
  * 3. POLARITY
@@ -56,7 +50,6 @@
 #define RELAY_ACTIVE_LOW        1       /* 1: pin LOW energises the relay  */
 #define BUZZER_ACTIVE_HIGH      1       /* 1: pin HIGH makes it sound (an
                                            active buzzer with its own driver) */
-#define SENSOR_PWR_ACTIVE_HIGH  1       /* 1: pin HIGH powers the sensor   */
 
 /* ======================================================================
  * 4. TANK GEOMETRY AND LEVEL THRESHOLDS  (all in mm of WATER HEIGHT)

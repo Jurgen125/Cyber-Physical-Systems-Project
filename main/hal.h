@@ -36,9 +36,6 @@ uint8_t hal_overruns(void);
  * Returns false when the echo is missing or the pulse exceeds the timeout. */
 bool hal_sensor_read_mm(uint16_t *distance_mm);
 
-/* Switch the sensor supply. */
-void hal_sensor_power(bool on);
-
 /* Drive the outputs through the PORT registers. Enforces the valve
  * interlock: if both valves are requested open, both are closed. */
 void hal_outputs_apply(bool valve_in_open, bool valve_out_open, bool buzzer_on);

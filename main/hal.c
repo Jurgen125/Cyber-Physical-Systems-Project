@@ -20,13 +20,18 @@
 
 /* These compile-time tests stop the build if a configured value cannot fit
  * into the selected timer or clock setup. */
-static_assert(TICK_COUNTS >= 2 && TICK_COUNTS <= 256,
-              "SAMPLE_PERIOD_MS does not fit the 8-bit TC3 counter at this prescaler");
-static_assert(SENSOR_WARMUP_COUNTS + 1 < TICK_COUNTS,
-              "SENSOR_WARMUP_MS is longer than the sample period");
-static_assert((F_CPU / 16UL / 1000000UL) == ECHO_TICKS_PER_US,
-              "ECHO_TICKS_PER_US must equal F_CPU / 16 / 1 MHz (TC4 prescaler is DIV16)");
-static_assert(ECHO_TIMEOUT_TICKS < 65536UL, "echo timeout must fit the 16-bit TC4 counter");
+#if TICK_COUNTS < 2 || TICK_COUNTS > 256
+#error "SAMPLE_PERIOD_MS does not fit the 8-bit TC3 counter at this prescaler"
+#endif
+#if SENSOR_WARMUP_COUNTS + 1 >= TICK_COUNTS
+#error "SENSOR_WARMUP_MS is longer than the sample period"
+#endif
+#if (F_CPU / 16UL / 1000000UL) != ECHO_TICKS_PER_US
+#error "ECHO_TICKS_PER_US must equal F_CPU / 16 / 1 MHz"
+#endif
+#if (ECHO_TIMEOUT_US * ECHO_TICKS_PER_US) >= 65536
+#error "echo timeout must fit the 16-bit TC4 counter"
+#endif
 
 #define HAL_DEEP_SLEEP_ENABLED  (!DEBUG_SERIAL)
 
@@ -54,7 +59,12 @@ typedef struct {
   uint32_t mask;   /* 1 << bit */
 } pin_t;
 
-static pin_t s_trig, s_echo, s_valveIn, s_valveOut, s_buzzer, s_sensorPwr;
+static pin_t s_trig;
+static pin_t s_echo;
+static pin_t s_valveIn;
+static pin_t s_valveOut;
+static pin_t s_buzzer;
+static pin_t s_sensorPwr;
 
 static pin_t pin_from_arduino(uint8_t arduinoPin)
 {
@@ -230,7 +240,7 @@ static inline void sensor_trigger(void)
 
 /* ISR: as short as possible - ~15 us. Never touches the filter or the
  * state machine. */
-extern "C" void TC3_Handler(void)
+void TC3_Handler(void)
 {
   /* This interrupt performs only short timing work. The main loop performs
    * sensor conversion, filtering and state-machine logic without ISR delays. */

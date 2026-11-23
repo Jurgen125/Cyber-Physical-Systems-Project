@@ -18,10 +18,15 @@ static struct {
   bool        initialising;     /* TRUE while the board is waiting for three good readings */
   bool        faultAnnounced;   /* TRUE after the sensor fault is confirmed */
   bool        acked;            /* TRUE after an active alarm is acknowledged */
-  bool        manualIn, manualOut; /* Operator valve requests in NORMAL/WARNING */
-  bool        outIn, outOut;    /* Valve outputs currently sent to the hardware */
+  bool        manualIn;         /* Operator inflow valve request in NORMAL/WARNING */
+  bool        manualOut;        /* Operator outflow valve request in NORMAL/WARNING */
+  bool        outIn;            /* Inflow valve output sent to the hardware */
+  bool        outOut;           /* Outflow valve output sent to the hardware */
   bool        alarmCond;        /* TRUE when a critical level or confirmed fault requires a buzzer */
-  int16_t     warnLow, warnHigh, critLow, critHigh;
+  int16_t     warnLow;
+  int16_t     warnHigh;
+  int16_t     critLow;
+  int16_t     critHigh;
 } s;
 
 /* ---------------------------------------------------------------- helpers */
@@ -56,7 +61,8 @@ static void enter_critical(void)
   s.state = ST_CRITICAL;
   s.acked = false;
   /* Automatic valve control replaces manual control while critical. */
-  s.manualIn = s.manualOut = false;
+  s.manualIn = false;
+  s.manualOut = false;
   s.side = (s.level >= s.critHigh) ? SIDE_HIGH : SIDE_LOW;
 }
 
@@ -65,7 +71,8 @@ static void enter_fault(bool announced)
   s.state = ST_FAULT;
   s.faultAnnounced = announced;
   s.acked = false;
-  s.manualIn = s.manualOut = false;
+  s.manualIn = false;
+  s.manualOut = false;
   s.side = SIDE_NONE;
 }
 
@@ -76,7 +83,8 @@ static void leave_fault(void)
   s.initialising = false;
   s.faultAnnounced = false;
   s.acked = false;
-  s.manualIn = s.manualOut = false;                  /* valves stay closed */
+  s.manualIn = false;
+  s.manualOut = false;
   const fsm_state_t next = classify(s.level);        /* mode that matches the level */
   if (next == ST_CRITICAL) {
     enter_critical();
@@ -122,7 +130,8 @@ static void run_level_transitions(void)
       if (in_band(s.level) && s.acked) {
         s.state = ST_NORMAL;                         /* control returns to the operator */
         s.side = SIDE_NONE;
-        s.manualIn = s.manualOut = false;
+        s.manualIn = false;
+        s.manualOut = false;
       }
       break;
 
@@ -171,8 +180,10 @@ void control_init(void)
   s.critHigh = LEVEL_CRIT_HIGH_MM;
 
   s.level = 0;
-  s.validStreak = s.invalidStreak = 0;
-  s.manualIn = s.manualOut = false;
+  s.validStreak = 0;
+  s.invalidStreak = 0;
+  s.manualIn = false;
+  s.manualOut = false;
   s.initialising = true;
   enter_fault(false);                                /* power-up: closed valves, silent */
   compute_outputs();

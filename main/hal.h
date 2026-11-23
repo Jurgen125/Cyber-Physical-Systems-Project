@@ -2,7 +2,7 @@
  * FlowState - hardware layer (bare-metal, SAMD21)
  *
  * This file contains all direct board hardware operations.
- * control.cpp decides what should happen; hal.cpp decides how pins and timers
+ * control.c decides what should happen; hal.c decides how pins and timers
  * make that happen on the MKR WiFi 1010.
  */
 #ifndef FLOWSTATE_HAL_H
@@ -10,6 +10,10 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* Configure pins, clocks and timers.
  * Valves and the buzzer are placed in their safe states before timer setup.
@@ -46,5 +50,9 @@ void hal_sleep(void);
 /* Call with true while the Wi-Fi/web server is running: forces IDLE sleep
  * because STANDBY stops the CPU clock (and millis()). */
 void hal_set_wifi_active(bool active);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* FLOWSTATE_HAL_H */

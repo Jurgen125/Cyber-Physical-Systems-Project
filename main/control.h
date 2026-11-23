@@ -12,6 +12,10 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum { ST_NORMAL = 0, ST_WARNING, ST_CRITICAL, ST_FAULT } fsm_state_t;
 typedef enum { VALVE_IN = 0, VALVE_OUT } valve_id_t;
 
@@ -26,7 +30,7 @@ typedef enum {
 
 /* A readable copy of the current control state.
  * Other code can use this structure without directly changing the state
- * stored inside control.cpp. */
+ * stored inside control.c. */
 typedef struct {
   fsm_state_t state;
   int16_t     level_mm;
@@ -66,5 +70,9 @@ const char  *control_result_text(cmd_result_t r);   /* reason string for the das
  * (with hysteresis room) is violated. */
 bool control_set_thresholds(int16_t warn_low, int16_t warn_high,
                             int16_t crit_low, int16_t crit_high);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* FLOWSTATE_CONTROL_H */

@@ -18,7 +18,7 @@
  *
  * Files:  config.h    pins, thresholds, timing
  *         hal.*       bare-metal GPIO, timers, ISR, sleep
- *         filter.h    edge filter
+ *         filter.*    edge filter
  *         control.*   state machine, command interface
  */
 #include "config.h"

@@ -13,18 +13,21 @@
  *       -> output driver (relays, buzzer) through PORT registers
  *       -> sleep until the next timer interrupt
  *
- * The safety loop does not depend on Wi-Fi. The web server (later) plugs in
- * where marked "WEB SERVER HOOK" below.
+ * The safety loop does not depend on Wi-Fi. Once per sample, comms.cpp
+ * sends the status to the gateway (UDP) and executes an operator command
+ * from the gateway's reply (see INTERFACE.md).
  *
  * Files:  config.h    pins, thresholds, timing
  *         hal.*       bare-metal GPIO, timers, ISR, sleep
  *         filter.*    edge filter
  *         control.*   state machine, command interface
+ *         comms.*     Wi-Fi link to the gateway / dashboard
  */
 #include "config.h"
 #include "hal.h"
 #include "filter.h"
 #include "control.h"
+#include "comms.h"
 
 static filter_t g_filter;
 
@@ -109,6 +112,7 @@ void setup()
   control_init();
   filter_reset(&g_filter);
   hal_init();               /* outputs go to the safe state first */
+  comms_init();             /* Wi-Fi: starts connecting, does not wait */
   hal_start_sampling();
 }
 
@@ -116,18 +120,14 @@ void loop()
 {
   if (hal_take_sample_flag()) {
     sample_step();
-  }
 
-  /* ---- WEB SERVER HOOK (later) -----------------------------------------
-   * Call hal_set_wifi_active(true) when the Wi-Fi is started (this forces
-   * IDLE sleep: STANDBY stops the CPU clock). Then handle HTTP requests here:
-   *
-   *   control_status_t st;  control_get_status(&st);          // -> JSON
-   *   cmd_result_t r = control_cmd_valve(VALVE_IN, true);     // POST valve
-   *   cmd_result_t r = control_cmd_ack();                     // POST ack
-   *   control_result_text(r)                                  // reject reason
-   *   outputs_update();                                       // after an accepted command
-   * --------------------------------------------------------------------- */
+    /* Status to the gateway, operator command from its reply.
+     * An accepted command changes the state machine's outputs, so they are
+     * pushed to the relays/buzzer straight away. */
+    if (comms_step(hal_tick())) {
+      outputs_update();
+    }
+  }
 
   hal_sleep();
 }

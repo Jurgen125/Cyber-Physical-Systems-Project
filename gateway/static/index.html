@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FlowState</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Functional first version: layout and styling are designed later. -->
+  <header>
+    <h1>FlowState</h1>
+    <span id="conn" class="pill">connecting…</span>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <main>
+    <section class="card" id="level-card">
+      <h2>Water level</h2>
+      <div class="level-row">
+        <div class="tank"><div id="tank-fill"></div></div>
+        <div>
+          <div class="big"><span id="lvl-cm">–</span> cm</div>
+          <div class="sub"><span id="lvl-pct">–</span> % full</div>
+          <div class="sub">Mode: <span id="mode" class="pill">–</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Valves</h2>
+      <div class="valve">
+        <span>Valve IN (inflow)</span><span id="vin" class="pill">–</span>
+        <button data-cmd="VIN" data-val="1">Open</button>
+        <button data-cmd="VIN" data-val="0">Close</button>
+      </div>
+      <div class="valve">
+        <span>Valve OUT (outflow)</span><span id="vout" class="pill">–</span>
+        <button data-cmd="VOUT" data-val="1">Open</button>
+        <button data-cmd="VOUT" data-val="0">Close</button>
+      </div>
+      <p id="valve-note" class="sub"></p>
+      <button id="ack" data-cmd="ACK" class="hidden">Acknowledge alarm</button>
+      <p id="cmd-result" class="sub"></p>
+    </section>
+
+    <section class="card wide">
+      <h2>Level – last 10 minutes</h2>
+      <canvas id="chart" height="220"></canvas>
+    </section>
+
+    <section class="card">
+      <h2>Thresholds (cm)</h2>
+      <form id="thr-form" class="thr">
+        <label>Critical low <input name="cl" type="number" step="0.5"></label>
+        <label>Warning low <input name="wl" type="number" step="0.5"></label>
+        <label>Warning high <input name="wh" type="number" step="0.5"></label>
+        <label>Critical high <input name="ch" type="number" step="0.5"></label>
+        <button type="submit">Apply</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Event log</h2>
+      <ul id="events"></ul>
+    </section>
+  </main>
+
+  <footer class="sub" id="footer"></footer>
+  <script src="app.js"></script>
+</body>
+</html>

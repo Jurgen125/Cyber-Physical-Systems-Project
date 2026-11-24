@@ -8,7 +8,7 @@ this contract, the dashboard keeps working.
  Arduino MKR WiFi 1010                 Laptop (gateway.py)                 Browser
  ┌────────────────────┐   UDP 4210    ┌──────────────────────┐   HTTP     ┌───────────┐
  │ control.c (FSM)    │ ── status ──► │ latest status        │ ◄─ poll ── │ dashboard │
- │ comms.cpp          │ ◄─ command ── │ history (10+ min)    │ ── JSON ─► │ (1 Hz)    │
+ │ comms.c            │ ◄─ command ── │ history (10+ min)    │ ── JSON ─► │ (1 Hz)    │
  │  (Wi-Fi, low power)│   in reply    │ event log, commands  │ ◄─ POST ── │           │
  └────────────────────┘               └──────────────────────┘            └───────────┘
 ```
@@ -101,13 +101,18 @@ when the gateway does not answer for 3 s or reports `online: false`.
 
 ## 5. What the firmware must provide
 
-`main/comms.cpp` only uses this API from `control.h` / `hal.h`, so a rewrite of
-the measuring code does not affect it:
+`main/comms.c` (plain C) only uses this API from `control.h` / `hal.h`, so a
+rewrite of the measuring code does not affect it:
 
 - `control_get_status(control_status_t *)`
 - `control_cmd_valve(valve_id_t, bool)`, `control_cmd_ack()`,
   `control_set_thresholds(...)`, `control_result_text(...)`
 - `hal_set_wifi_active(true)` (Wi-Fi needs IDLE sleep: `millis()` stops in STANDBY)
+
+The WiFiNINA library is C++ and cannot be called from a `.c` file. Its few
+calls are wrapped in seven `net_*` functions (declared in `comms.h`,
+implemented in `main.ino`, which is compiled as C++ anyway). They must stay in
+`main.ino` when it is rewritten.
 
 And in `main.ino`, once per 100 ms sample, after the state machine has run:
 

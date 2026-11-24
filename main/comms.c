@@ -1,23 +1,15 @@
 /*
  * FlowState - Wi-Fi communication with the gateway (see INTERFACE.md)
  *
- * C++ because the WiFiNINA library is C++. The rest of the firmware is C and
- * calls this module through the extern "C" functions in comms.h.
- *
  * Energy strategy:
- *  - UDP client instead of a web server: no TCP handshake, no listening socket.
- *  - WiFi.lowPowerMode(): the radio sleeps between access-point beacons.
+ *  - UDP client instead of a web server: no TCP handshake, no listening server.
+ *  - Modem sleep (net_wifi_low_power): the radio sleeps between AP beacons.
  *  - The SAMD21 only talks to the Wi-Fi module (over SPI) when it sends a
  *    packet and in the few ticks after that, while waiting for the reply.
  *
- * Nothing in here blocks for more than a few milliseconds: connecting is
- * started with WiFiDrv::wifiSetPassphrase() (returns at once) and the
- * connection status is checked on later ticks.
+ * Nothing in here blocks for more than a few milliseconds: net_wifi_connect()
+ * only starts the connection and its status is checked on later ticks.
  */
-#include <Arduino.h>
-#include <WiFiNINA.h>
-#include <WiFiUdp.h>
-#include "utility/wifi_drv.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,8 +38,7 @@ typedef struct {
   uint8_t mode, vin, vout, alarm, acked, fault, init;
 } change_key_t;
 
-static WiFiUDP      s_udp;
-static IPAddress    s_gateway(GATEWAY_IP_A, GATEWAY_IP_B, GATEWAY_IP_C, GATEWAY_IP_D);
+static const uint8_t s_gateway[4] = { GATEWAY_IP_A, GATEWAY_IP_B, GATEWAY_IP_C, GATEWAY_IP_D };
 
 static bool         s_enabled      = false;   /* false: no Wi-Fi module found  */
 static bool         s_connected    = false;
@@ -73,18 +64,15 @@ static const char *const MODE_NAME[] = { "NORMAL", "WARNING", "CRITICAL", "FAULT
 
 static void start_connect(uint32_t tick)
 {
-  /* Same call WiFi.begin() makes, but without WiFi.begin()'s wait loop,
-   * which would block the safety loop for up to 10 s. */
-  WiFiDrv::wifiSetPassphrase(WIFI_SSID, strlen(WIFI_SSID), WIFI_PASS, strlen(WIFI_PASS));
+  net_wifi_connect(WIFI_SSID, WIFI_PASS);
   s_lastAttempt = tick;
 }
 
 static void on_connected(void)
 {
   s_connected = true;
-  WiFi.lowPowerMode();                 /* modem sleep between AP beacons    */
-  s_udp.stop();
-  s_udp.begin(GATEWAY_PORT);
+  net_wifi_low_power();
+  net_udp_open(GATEWAY_PORT);
   s_forceSend = true;                  /* tell the gateway we are back      */
 }
 
@@ -94,7 +82,7 @@ static void manage_link(uint32_t tick)
   if ((tick % STATUS_PERIOD_TICKS) != 0) {
     return;
   }
-  const bool up = (WiFi.status() == WL_CONNECTED);
+  const bool up = net_wifi_connected();
   if (up && !s_connected) {
     on_connected();
   } else if (!up) {
@@ -138,9 +126,7 @@ static void send_status(uint32_t tick, const control_status_t *st)
   if (n <= 0 || n >= (int)sizeof(buf)) {
     return;
   }
-  s_udp.beginPacket(s_gateway, GATEWAY_PORT);
-  s_udp.write((const uint8_t *)buf, (size_t)n);
-  s_udp.endPacket();
+  net_udp_send(s_gateway, GATEWAY_PORT, buf, (size_t)n);
 
   s_lastSend    = tick;
   s_replyWindow = REPLY_WAIT_TICKS;
@@ -149,7 +135,7 @@ static void send_status(uint32_t tick, const control_status_t *st)
 
 /* ------------------------------------------------------------- receiving */
 
-/* Tiny JSON helpers: the reply format is fixed (INTERFACE.md section 3),
+/* Tiny JSON helper: the reply format is fixed (INTERFACE.md section 3),
  * so searching for the key is enough and needs no JSON library. */
 static bool json_long(const char *js, const char *key, long *out)
 {
@@ -223,12 +209,8 @@ static bool poll_reply(void)
   }
   s_replyWindow--;
 
-  const int size = s_udp.parsePacket();
-  if (size <= 0) {
-    return false;
-  }
   char js[160];
-  const int n = s_udp.read((unsigned char *)js, sizeof(js) - 1);
+  const int n = net_udp_receive(js, sizeof(js) - 1);
   if (n <= 0) {
     return false;
   }
@@ -239,10 +221,10 @@ static bool poll_reply(void)
 
 /* ------------------------------------------------------------ public API */
 
-extern "C" void comms_init(void)
+void comms_init(void)
 {
 #if COMMS_ENABLED
-  if (WiFi.status() == WL_NO_MODULE) { /* also resets/initialises the NINA  */
+  if (!net_wifi_present()) {           /* also resets/initialises the module */
     s_enabled = false;
     return;
   }
@@ -253,7 +235,7 @@ extern "C" void comms_init(void)
 #endif
 }
 
-extern "C" bool comms_step(uint32_t tick)
+bool comms_step(uint32_t tick)
 {
   if (!s_enabled) {
     return false;
@@ -273,15 +255,15 @@ extern "C" bool comms_step(uint32_t tick)
     s_lastKey = key;
   }
 
-  /* After a command the state machine has already changed; outputs_update()
-   * is called by the caller, but the status we send reflects the new state. */
+  /* After a command the state machine has already changed, so the status we
+   * send reflects the new state; the caller pushes the outputs to the pins. */
   if (s_forceSend || (tick - s_lastSend) >= STATUS_PERIOD_TICKS) {
     send_status(tick, &st);
   }
   return outputsChanged;
 }
 
-extern "C" bool comms_connected(void)
+bool comms_connected(void)
 {
   return s_connected;
 }

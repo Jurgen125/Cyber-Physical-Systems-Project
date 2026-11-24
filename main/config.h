@@ -21,7 +21,7 @@
 #define DEBUG_SERIAL            1
 #define DEBUG_PRINT_PERIOD_TICKS 5      /* print every 5th sample (2 Hz)   */
 
-/* 1: Wi-Fi to the gateway (comms.cpp, see INTERFACE.md).
+/* 1: Wi-Fi to the gateway (comms.c, see INTERFACE.md).
  * 0: no Wi-Fi at all, e.g. to measure the current without the radio. */
 #define COMMS_ENABLED           1
 

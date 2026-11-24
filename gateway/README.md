@@ -24,7 +24,7 @@ Two terminals:
 python gateway.py
 python simulator.py --start-cm 12
 ```
-`simulator.py` is a fake Arduino: same UDP protocol as `main/comms.cpp` and a
+`simulator.py` is a fake Arduino: same UDP protocol as `main/comms.c` and a
 copy of the state machine in `main/control.c`. Options:
 `--fill 1.5` (hand filling in mm/s), `--fault-at 30` (5 s sensor fault),
 `--loss 0.2` (drop 20 % of the packets).

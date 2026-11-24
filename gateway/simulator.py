@@ -1,6 +1,6 @@
 """Fake Arduino for testing the gateway and dashboard without hardware.
 
-Speaks exactly the UDP protocol of main/comms.cpp (INTERFACE.md) and copies
+Speaks exactly the UDP protocol of main/comms.c (INTERFACE.md) and copies
 the state machine of main/control.c, with a simple tank model:
 an open IN valve raises the level, an open OUT valve lowers it.
 
@@ -207,7 +207,7 @@ def main():
         valid = not faulty
         ctl.update(valid, int(round(true_level + random.uniform(-1.5, 1.5))) if valid else 0)
 
-        # --- reply from the gateway (same window as comms.cpp)
+        # --- reply from the gateway (same window as comms.c)
         if reply_window > 0:
             reply_window -= 1
             try:

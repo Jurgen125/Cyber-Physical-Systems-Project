@@ -13,7 +13,7 @@
  *       -> output driver (relays, buzzer) through PORT registers
  *       -> sleep until the next timer interrupt
  *
- * The safety loop does not depend on Wi-Fi. Once per sample, comms.cpp
+ * The safety loop does not depend on Wi-Fi. Once per sample, comms.c
  * sends the status to the gateway (UDP) and executes an operator command
  * from the gateway's reply (see INTERFACE.md).
  *
@@ -22,6 +22,8 @@
  *         filter.*    edge filter
  *         control.*   state machine, command interface
  *         comms.*     Wi-Fi link to the gateway / dashboard
+ *         main.ino    also holds the net_* wrappers around the WiFiNINA
+ *                     library (a C++ library, so it cannot be called from .c)
  */
 #include "config.h"
 #include "hal.h"
@@ -29,7 +31,60 @@
 #include "control.h"
 #include "comms.h"
 
+#include <WiFiNINA.h>
+#include <WiFiUdp.h>
+#include "utility/wifi_drv.h"
+
 static filter_t g_filter;
+
+/* ---- Wi-Fi driver wrappers for comms.c ----------------------------------
+ * WiFiNINA is C++, so these few calls live here. All protocol and control
+ * logic is in comms.c. Declarations (with C linkage) are in comms.h. */
+static WiFiUDP g_udp;
+
+bool net_wifi_present(void)
+{
+  return WiFi.status() != WL_NO_MODULE;
+}
+
+void net_wifi_connect(const char *ssid, const char *pass)
+{
+  /* The same call WiFi.begin() makes, but without WiFi.begin()'s wait loop,
+   * which would block the safety loop for up to 10 s. */
+  WiFiDrv::wifiSetPassphrase(ssid, strlen(ssid), pass, strlen(pass));
+}
+
+bool net_wifi_connected(void)
+{
+  return WiFi.status() == WL_CONNECTED;
+}
+
+void net_wifi_low_power(void)
+{
+  WiFi.lowPowerMode();                 /* modem sleep between AP beacons */
+}
+
+void net_udp_open(uint16_t local_port)
+{
+  g_udp.stop();
+  g_udp.begin(local_port);
+}
+
+void net_udp_send(const uint8_t ip[4], uint16_t port, const char *data, size_t len)
+{
+  g_udp.beginPacket(IPAddress(ip[0], ip[1], ip[2], ip[3]), port);
+  g_udp.write((const uint8_t *)data, len);
+  g_udp.endPacket();
+}
+
+int net_udp_receive(char *buf, size_t max)
+{
+  if (g_udp.parsePacket() <= 0) {
+    return 0;
+  }
+  const int n = g_udp.read((unsigned char *)buf, max);
+  return (n > 0) ? n : 0;
+}
 
 #if DEBUG_SERIAL
 static const char *const STATE_NAME[] = { "NORMAL", "WARNING", "CRITICAL", "FAULT" };

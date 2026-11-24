@@ -103,3 +103,9 @@ ehthumbs.db
 # *.cppproj C++ project file
 # *.c *.h *.cpp *.S   source files
 # src/ config/ asf/ (if you track ASF sources)
+# Wi-Fi credentials (copy main/secrets.example.h)
+main/secrets.h
+
+# Gateway logs and Python cache
+gateway/logs/
+__pycache__/

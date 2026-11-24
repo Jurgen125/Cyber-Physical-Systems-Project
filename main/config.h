@@ -21,9 +21,13 @@
 #define DEBUG_SERIAL            1
 #define DEBUG_PRINT_PERIOD_TICKS 5      /* print every 5th sample (2 Hz)   */
 
-/* 1: hold the NINA Wi-Fi module in reset (saves current until the web
- *    server is added). */
-#define HOLD_WIFI_IN_RESET      1
+/* 1: Wi-Fi to the gateway (comms.cpp, see INTERFACE.md).
+ * 0: no Wi-Fi at all, e.g. to measure the current without the radio. */
+#define COMMS_ENABLED           1
+
+/* 1: hold the NINA Wi-Fi module in reset (saves current when COMMS_ENABLED
+ *    is 0). Must be 0 when COMMS_ENABLED is 1. */
+#define HOLD_WIFI_IN_RESET      (!COMMS_ENABLED)
 
 /* 1: switch off the APB clock of ADC, DAC, AC, PTC, I2S, TCC0-2 and TC5.
  *    Set to 0 (or re-enable the clock) if you later use analogRead(),
@@ -97,5 +101,14 @@
 /* Alarm buzzer pattern: beeps instead of a continuous tone (saves energy) */
 #define BEEP_PERIOD_TICKS       10      /* 1 s                              */
 #define BEEP_ON_TICKS           5       /* 0.5 s on                         */
+
+/* ======================================================================
+ * 7. COMMUNICATION WITH THE GATEWAY  (see INTERFACE.md)
+ * Wi-Fi name, password and gateway IP live in secrets.h (not in git).
+ * ====================================================================== */
+#define GATEWAY_PORT            4210    /* UDP port on the gateway          */
+#define STATUS_PERIOD_TICKS     10      /* status packet every 1 s          */
+#define REPLY_WAIT_TICKS        3       /* look for the reply for 300 ms    */
+#define WIFI_RETRY_TICKS        100     /* reconnect attempt every 10 s     */
 
 #endif /* FLOWSTATE_CONFIG_H */

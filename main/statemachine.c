@@ -310,5 +310,6 @@ const char *sm_result_text(int result)
   if (result == RESULT_NO_ALARM)        return "rejected: no alarm to acknowledge";
   if (result == RESULT_BAD_THRESHOLDS)  return "rejected: thresholds in wrong order";
   if (result == RESULT_UNKNOWN_COMMAND) return "rejected: unknown command";
+  if (result == RESULT_BAD_HEIGHT)      return "rejected: sensor height out of range";
   return "?";
 }

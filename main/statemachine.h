@@ -50,6 +50,7 @@ extern "C" {
 #define RESULT_NO_ALARM        2
 #define RESULT_BAD_THRESHOLDS  3
 #define RESULT_UNKNOWN_COMMAND 4
+#define RESULT_BAD_HEIGHT      5
 
 /* everything the dashboard needs to know */
 typedef struct {

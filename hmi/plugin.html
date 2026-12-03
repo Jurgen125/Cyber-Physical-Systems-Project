@@ -1,0 +1,72 @@
+<html>
+<head>
+  <title>FlowState HMI</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- ThingSpeak replaces the two lines below with the CSS and JavaScript
+       panes of the plugin. -->
+  <style type="text/css">
+    %%PLUGIN_CSS%%
+  </style>
+  <script type="text/javascript">
+    %%PLUGIN_JAVASCRIPT%%
+  </script>
+</head>
+<body>
+  <div class="top">
+    <b>FlowState</b>
+    <span id="conn" class="pill">connecting...</span>
+  </div>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <div class="grid">
+    <div class="card">
+      <h3>Water level</h3>
+      <div class="row">
+        <div class="tank"><div id="tank-fill"></div></div>
+        <div>
+          <div class="big"><span id="level-cm">-</span> cm</div>
+          <div class="small"><span id="level-pct">-</span> % full</div>
+          <div class="small">State: <span id="state" class="pill">-</span></div>
+          <div class="small">Control: <b id="control">-</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Pump</h3>
+      <div class="small">Pump: <span id="pump" class="pill">-</span></div>
+      <div class="buttons">
+        <button data-cmd="1">Fill</button>
+        <button data-cmd="2">Drain</button>
+        <button data-cmd="3">Stop</button>
+      </div>
+      <button id="ack" data-cmd="4" class="alarm-button hidden">Acknowledge alarm</button>
+      <p id="manual-note" class="small"></p>
+      <p id="cmd-result" class="small"></p>
+    </div>
+
+    <div class="card wide">
+      <h3>Level - last 15 minutes</h3>
+      <canvas id="chart"></canvas>
+    </div>
+
+    <div class="card">
+      <h3>Thresholds (cm)</h3>
+      <form id="thr-form" class="thr">
+        <label>Critical low <input name="cl" type="number" step="0.5" value="2"></label>
+        <label>Warning low <input name="wl" type="number" step="0.5" value="5"></label>
+        <label>Warning high <input name="wh" type="number" step="0.5" value="15"></label>
+        <label>Critical high <input name="ch" type="number" step="0.5" value="18"></label>
+        <button type="submit">Apply</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3>Last status message</h3>
+      <p id="status-text" class="small">-</p>
+      <p id="updated" class="small"></p>
+    </div>
+  </div>
+</body>
+</html>

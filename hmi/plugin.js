@@ -8,7 +8,8 @@ var FLOWSTATE = {
   baseUrl: "https://api.thingspeak.com",
   statusChannelId: "STATUS_CHANNEL_ID",   // channel 1 "FlowState status"
   statusReadKey: "STATUS_READ_KEY",       // channel 1, Read API Key
-  commandWriteKey: "COMMAND_WRITE_KEY"    // channel 2 "FlowState commands", Write API Key
+  commandWriteKey: "COMMAND_WRITE_KEY",   // channel 2 "FlowState commands", Write API Key
+  paidLicense: true                       // true = paid ThingSpeak (1 update per second), false = free (15 s)
 };
 
 // for testing on a laptop (preview.html sets this, the plugin does not)
@@ -16,10 +17,15 @@ if (window.FLOWSTATE_TEST) {
   FLOWSTATE = window.FLOWSTATE_TEST;
 }
 
-var STATUS_EVERY_MS = 5000;     // read the newest status every 5 s
-var CHART_EVERY_MS = 15000;     // read the graph data every 15 s
-var LOST_AFTER_S = 45;          // 3 missed uploads of 15 s -> connection lost
-var COMMAND_GAP_S = 15;         // ThingSpeak accepts 1 command per 15 s
+// ThingSpeak accepts 1 update per 15 s (free) or per 1 s (paid license).
+// The Arduino must use the same setting (THINGSPEAK_PAID in config.h).
+var PAID = FLOWSTATE.paidLicense === true;
+var UPLOAD_S = PAID ? 1 : 15;            // how often the Arduino sends its status
+var STATUS_EVERY_MS = PAID ? 1000 : 5000; // how often we read the newest status
+var CHART_EVERY_MS = PAID ? 5000 : 15000; // how often we read the graph data
+var LOST_AFTER_S = 3 * UPLOAD_S;         // 3 missed uploads -> connection lost
+var COMMAND_GAP_S = UPLOAD_S;            // 1 command per update interval
+var CHART_POINTS = Math.ceil(15 * 60 / UPLOAD_S);   // 15 minutes of data
 
 var STATE_NAMES = ["STARTUP", "NORMAL", "WARNING", "CRITICAL", "FAULT"];
 var STATE_COLORS = ["", "ok", "warn", "crit", "fault"];
@@ -27,8 +33,9 @@ var PUMP_NAMES = ["stopped", "filling", "draining"];
 var CONTROL_NAMES = ["operator (manual)", "SYSTEM (automatic)", "nobody - pump off (safe)"];
 var RESULT_TEXT = ["ok", "rejected: manual control only in NORMAL and WARNING",
                    "rejected: no alarm to acknowledge", "rejected: thresholds in wrong order",
-                   "rejected: unknown command"];
-var COMMAND_NAMES = { 1: "Fill", 2: "Drain", 3: "Stop", 4: "Acknowledge alarm", 5: "Set thresholds" };
+                   "rejected: unknown command", "rejected: sensor height out of range"];
+var COMMAND_NAMES = { 1: "Fill", 2: "Drain", 3: "Stop", 4: "Acknowledge alarm", 5: "Set thresholds",
+                      6: "Set sensor height" };
 
 var last = null;              // newest status entry
 var lastReadOk = 0;           // time of the last successful read
@@ -60,7 +67,7 @@ function readStatus() {
 
 function readChart() {
   var url = FLOWSTATE.baseUrl + "/channels/" + FLOWSTATE.statusChannelId +
-            "/fields/1.json?results=60&api_key=" + FLOWSTATE.statusReadKey;
+            "/fields/1.json?results=" + CHART_POINTS + "&api_key=" + FLOWSTATE.statusReadKey;
   fetch(url, { cache: "no-store" })
     .then(function (r) { return r.json(); })
     .then(function (data) {
@@ -107,6 +114,10 @@ function show() {
   el("pump").textContent = PUMP_NAMES[pump] || "?";
   el("pump").className = "pill " + (pump > 0 ? "blue" : "");
   el("status-text").textContent = last.status || "-";
+
+  // the Arduino puts the sensor height in the status text: "sensor 25.0 cm"
+  var height = /sensor ([0-9.]+) cm/.exec(last.status || "");
+  el("height-now").textContent = height ? height[1] : "-";
   el("updated").textContent = "Last update from the Arduino: " + Math.round(ageS) + " s ago (entry " + last.entry_id + ")";
 
   // banner: most important message first
@@ -129,6 +140,10 @@ function show() {
   var buttons = document.querySelectorAll(".buttons button");
   for (var i = 0; i < buttons.length; i++) {
     buttons[i].disabled = !manual || waitS > 0;
+  }
+  var settings = document.querySelectorAll(".setting");   // thresholds and sensor height
+  for (var j = 0; j < settings.length; j++) {
+    settings[j].disabled = !online || waitS > 0;
   }
   el("ack").classList.toggle("hidden", alarm !== 1);
   el("ack").disabled = !online || waitS > 0;
@@ -163,8 +178,11 @@ function setBanner(kind, text) {
 // ------------------------------------------------------------ commands
 function sendCommand(code, extra) {
   var body = "api_key=" + encodeURIComponent(FLOWSTATE.commandWriteKey) + "&field1=" + code;
+  // extra values go in field2, field3, ...
   if (extra) {
-    body += "&field2=" + extra[0] + "&field3=" + extra[1] + "&field4=" + extra[2] + "&field5=" + extra[3];
+    for (var i = 0; i < extra.length; i++) {
+      body += "&field" + (i + 2) + "=" + extra[i];
+    }
   }
   var name = COMMAND_NAMES[code];
   el("cmd-result").textContent = name + ": sending...";
@@ -182,7 +200,7 @@ function sendCommand(code, extra) {
         waitingFor = { id: id, name: name };
         el("cmd-result").textContent = name + ": sent (#" + id + "), waiting for the Arduino...";
       } else {
-        el("cmd-result").textContent = name + ": refused by ThingSpeak (max 1 command per 15 s, or wrong key)";
+        el("cmd-result").textContent = name + ": refused by ThingSpeak (max 1 command per " + COMMAND_GAP_S + " s, or wrong key)";
       }
       show();
     })
@@ -264,6 +282,16 @@ window.addEventListener("load", function () {
       return Math.round(parseFloat(v) * 10);   // cm -> mm
     });
     sendCommand(5, mm);
+  });
+
+  el("height-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var cm = parseFloat(event.target.elements.height.value);
+    if (isNaN(cm)) {
+      el("cmd-result").textContent = "Fill in the sensor height in cm";
+      return;
+    }
+    sendCommand(6, [Math.round(cm * 10)]);     // cm -> mm
   });
 
   window.addEventListener("resize", drawChart);

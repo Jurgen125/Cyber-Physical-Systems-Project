@@ -142,6 +142,7 @@ void net_tcp_close(void)
  *   SIM 12.5   pretend the level is 12.5 cm      FILL / DRAIN / STOP  pump
  *   SIM FAULT  pretend the sensor is broken      ACK                  alarm off
  *   REAL       use the real sensor again         HELP                 this list
+ *   HEIGHT 25  sensor is 25 cm above the tank floor
  * ========================================================================= */
 #if DEBUG_SERIAL
 char serial_line[40];
@@ -160,7 +161,7 @@ void handle_serial_command(String line)
   line.toUpperCase();
 
   if (line == "HELP") {
-    Serial.println("SIM <cm> | SIM FAULT | REAL | FILL | DRAIN | STOP | ACK");
+    Serial.println("SIM <cm> | SIM FAULT | REAL | FILL | DRAIN | STOP | ACK | HEIGHT <cm>");
   } else if (line == "SIM FAULT") {
     cycle_simulate_fault();
     Serial.println("test: sensor fault");
@@ -181,6 +182,9 @@ void handle_serial_command(String line)
     print_result("STOP", cycle_command_pump(PUMP_STOP));
   } else if (line == "ACK") {
     print_result("ACK", cycle_command_ack());
+  } else if (line.startsWith("HEIGHT ")) {
+    float cm = line.substring(7).toFloat();
+    print_result("HEIGHT", cycle_command_sensor_height((int)(cm * 10.0f + 0.5f)));
   } else if (line.length() > 0) {
     Serial.println("unknown, type HELP");
   }

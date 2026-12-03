@@ -2,8 +2,9 @@
 
 Wireless tank monitoring with pump control on an Arduino MKR WiFi 1010.
 An HC-SR04 measures the water level every 100 ms, a state machine decides
-what the pump does, and the status goes to ThingSpeak over Wi-Fi. The HMI is
-a ThingSpeak Plugin.
+what the pump does, and the status goes to ThingSpeak over Wi-Fi every 1 s
+(paid ThingSpeak license). ThingSpeak is the web server; the Arduino does the
+HTTP POST and GET requests itself. The HMI is a ThingSpeak Plugin.
 
 ```
 main/      Arduino firmware (C, one .ino for setup/loop and WiFiNINA)
@@ -52,11 +53,13 @@ write key + read key.
    status write key, the command channel ID and the command read key.
 2. Arduino IDE: install the board package "Arduino SAMD Boards" and the
    library "WiFiNINA". Open `main/main.ino`, board "Arduino MKR WiFi 1010".
-3. Measure the distance from the sensor to the tank floor and set
-   `SENSOR_TO_BOTTOM_MM` in `config.h`.
+3. Check `THINGSPEAK_PAID` in `config.h` (1 = paid license, 1 s updates;
+   0 = free, 15 s). The sensor height can be set in the HMI; the start value
+   is `SENSOR_TO_BOTTOM_MM` in `config.h`.
 4. Upload. With `DEBUG_SERIAL = 1` the Serial Monitor (115200) shows the
    status twice per second. Type `HELP` for test commands
-   (`SIM 12`, `SIM FAULT`, `REAL`, `FILL`, `DRAIN`, `STOP`, `ACK`).
+   (`SIM 12`, `SIM FAULT`, `REAL`, `FILL`, `DRAIN`, `STOP`, `ACK`,
+   `HEIGHT 25`).
 5. For the energy measurement set `DEBUG_SERIAL 0` (USB is then detached).
 
 ### 3. HMI as ThingSpeak Plugin
@@ -65,7 +68,8 @@ write key + read key.
 2. Paste `hmi/plugin.html` in the HTML pane, `hmi/plugin.css` in the CSS pane
    and `hmi/plugin.js` in the JavaScript pane.
 3. At the top of the JavaScript pane fill in the status channel ID, status
-   read key and command write key.
+   read key and command write key, and `paidLicense` (same as
+   `THINGSPEAK_PAID`).
 4. Save and add the plugin to the private view of the status channel.
 
 ## Hardware notes
@@ -73,19 +77,20 @@ write key + read key.
 - **H-bridge:** IN1 = D3 (P left), IN2 = D4 (N left), IN3 = D7 (P right),
   IN4 = D0 (N right). Pull-downs on the N gates and pull-ups (to the pump
   supply) on the P gates keep all MOSFETs off during reset.
-- **P-channel gates:** the code assumes a driver transistor per P gate,
-  so `1` on the pin = P MOSFET on (`HB_P_ON_LEVEL 1`). If the P gate is
-  driven directly, set `HB_P_ON_LEVEL 0`. Check this before connecting the
-  pump: a wrong level can short the supply.
+- **P-channel gates:** checked by the team. The code uses `HB_P_ON_LEVEL 1`
+  (`1` on the pin = P MOSFET on); set it to `0` if your gate drive is
+  inverted.
 - **Pump direction wrong?** Set `PUMP_SWAP_DIRECTION 1`.
-- **Echo:** the HC-SR04 gives 5 V; the SAMD21 accepts 3.3 V. Use a voltage
-  divider or level shifter on D2.
+- **Echo:** the HC-SR04 gives 5 V; a level shifter on D2 brings it to 3.3 V.
+- **Security:** plain HTTP is used (faster, less energy), so the API keys go
+  over the network unencrypted. Accepted for this project; use port 443
+  (HTTPS) in a real installation.
 
 ## Testing without hardware
 
 ```
-python tools/fake_thingspeak.py --min-gap 2
-python tools/simulator.py --upload 2 --poll 1
+python tools/fake_thingspeak.py --min-gap 1
+python tools/simulator.py --upload 1 --poll 1
 ```
 
 Open http://127.0.0.1:9100/preview to see the HMI with the fake Arduino.

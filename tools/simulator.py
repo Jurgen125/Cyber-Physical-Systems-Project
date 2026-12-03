@@ -24,10 +24,10 @@ STARTUP, NORMAL, WARNING, CRITICAL, FAULT = 0, 1, 2, 3, 4
 STATE_NAMES = ["STARTUP", "NORMAL", "WARNING", "CRITICAL", "FAULT"]
 STOP, FILL, DRAIN = 0, 1, 2
 PUMP_NAMES = ["stopped", "filling", "draining"]
-OK, WRONG_STATE, NO_ALARM, BAD_THRESHOLDS, UNKNOWN = 0, 1, 2, 3, 4
+OK, WRONG_STATE, NO_ALARM, BAD_THRESHOLDS, UNKNOWN, BAD_HEIGHT = 0, 1, 2, 3, 4, 5
 RESULT_TEXT = ["ok", "rejected: manual control only in NORMAL and WARNING",
                "rejected: no alarm to acknowledge", "rejected: thresholds in wrong order",
-               "rejected: unknown command"]
+               "rejected: unknown command", "rejected: sensor height out of range"]
 HYST = 5
 FULL = 200
 
@@ -174,6 +174,7 @@ def main():
     args = ap.parse_args()
 
     sm, pump = StateMachine(), Pump()
+    sensor_height = 250                     # mm, like SENSOR_TO_BOTTOM_MM
     water = args.start_cm * 10
     last_cmd_id, last_result = -1, OK
     t_start = time.monotonic()
@@ -198,7 +199,7 @@ def main():
             next_upload = t + args.upload
             lvl = sm.level
             status = (f"{STATE_NAMES[sm.state]} | pump {PUMP_NAMES[pump.direction]} | "
-                      f"cmd {max(last_cmd_id, 0)} {RESULT_TEXT[last_result]}")
+                      f"sensor {sensor_height // 10}.{sensor_height % 10} cm | cmd {max(last_cmd_id, 0)} {RESULT_TEXT[last_result]}")
             reply = http(args.base + "/update", {
                 "api_key": args.status_key, "field1": f"{lvl // 10}.{lvl % 10}",
                 "field2": max(0, min(100, lvl * 100 // FULL)), "field3": pump.direction,
@@ -232,6 +233,15 @@ def main():
                     last_result = sm.cmd_thresholds(*[int(entry[f"field{i}"]) for i in range(2, 6)])
                 except (TypeError, ValueError, KeyError):
                     last_result = BAD_THRESHOLDS
+            elif code == 6:
+                try:
+                    h = int(entry["field2"])
+                except (TypeError, ValueError, KeyError):
+                    h = -1
+                if 100 <= h <= 1000:
+                    sensor_height, last_result = h, OK
+                else:
+                    last_result = BAD_HEIGHT
             else:
                 last_result = UNKNOWN
             print(f"{t:6.1f}s GET command #{cid} code {code} -> {RESULT_TEXT[last_result]}")

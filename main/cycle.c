@@ -15,6 +15,9 @@ static volatile bool simulate = false;
 static volatile bool simulate_fault = false;
 static volatile int  simulate_level = 0;
 
+/* sensor face to tank floor in mm; the HMI can change it (command 6) */
+static volatile int  sensor_height_mm = SENSOR_TO_BOTTOM_MM;
+
 /* for the debug print */
 static volatile int  last_distance = 0;
 static volatile bool last_valid = false;
@@ -38,7 +41,7 @@ void cycle_run(uint32_t tick)
 
   if (simulate) {
     /* test mode: pretend the sensor sees the fake level */
-    distance = SENSOR_TO_BOTTOM_MM - simulate_level;
+    distance = sensor_height_mm - simulate_level;
     valid = true;
     if (simulate_fault) {
       valid = false;
@@ -46,7 +49,7 @@ void cycle_run(uint32_t tick)
   }
 
   /* a distance that is physically impossible is also invalid (F9) */
-  if (valid && (distance < RANGE_MIN_MM || distance > RANGE_MAX_MM)) {
+  if (valid && (distance < RANGE_MIN_MM || distance > sensor_height_mm + RANGE_EXTRA_MM)) {
     valid = false;
   }
   last_distance = distance;
@@ -55,7 +58,7 @@ void cycle_run(uint32_t tick)
   /* ---- STEP 2: filter, then distance -> water level ---- */
   if (valid) {
     filtered = filter_add(distance);
-    level = SENSOR_TO_BOTTOM_MM - filtered;
+    level = sensor_height_mm - filtered;
     if (level < 0) {
       level = 0;
     }
@@ -114,6 +117,23 @@ int cycle_command_thresholds(int crit_low_mm, int warn_low_mm, int warn_high_mm,
   result = sm_command_thresholds(crit_low_mm, warn_low_mm, warn_high_mm, crit_high_mm);
   __enable_irq();
   return result;
+}
+
+int cycle_command_sensor_height(int height_mm)
+{
+  if (height_mm < SENSOR_HEIGHT_MIN_MM || height_mm > SENSOR_HEIGHT_MAX_MM) {
+    return RESULT_BAD_HEIGHT;
+  }
+  __disable_irq();
+  sensor_height_mm = height_mm;
+  filter_reset();            /* old readings belong to the old height */
+  __enable_irq();
+  return RESULT_OK;
+}
+
+int cycle_get_sensor_height(void)
+{
+  return sensor_height_mm;
 }
 
 void cycle_simulate_level(int level_mm)

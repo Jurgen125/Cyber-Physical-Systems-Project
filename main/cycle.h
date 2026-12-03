@@ -39,6 +39,10 @@ int cycle_command_pump(int direction);
 int cycle_command_ack(void);
 int cycle_command_thresholds(int crit_low_mm, int warn_low_mm, int warn_high_mm, int crit_high_mm);
 
+/* Sensor height (sensor face to tank floor) in mm, set from the HMI */
+int cycle_command_sensor_height(int height_mm);
+int cycle_get_sensor_height(void);
+
 /* Test mode (serial monitor): use a fake level instead of the sensor */
 void cycle_simulate_level(int level_mm);
 void cycle_simulate_fault(void);

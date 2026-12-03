@@ -96,9 +96,14 @@
 
 /* =========================================================================
  * 3. TANK AND LEVELS  (everything in millimetres of water height)
- *    water level = SENSOR_TO_BOTTOM_MM - measured distance
+ *    water level = sensor height - measured distance
  * ========================================================================= */
-#define SENSOR_TO_BOTTOM_MM 250         /* sensor face to tank floor: MEASURE IT */
+/* Sensor height = distance from the sensor face to the tank floor.
+ * This is only the start value: the operator can change it in the HMI
+ * (command 6). After a restart the Arduino uses this value again. */
+#define SENSOR_TO_BOTTOM_MM 250
+#define SENSOR_HEIGHT_MIN_MM 100        /* HMI may set 10 cm ...            */
+#define SENSOR_HEIGHT_MAX_MM 1000       /* ... up to 100 cm                 */
 #define LEVEL_FULL_MM       200         /* this water height is 100 %       */
 
 #define LEVEL_CRIT_LOW_MM   20          /* CRITICAL at <= 2 cm              */
@@ -110,7 +115,7 @@
 
 /* Distances outside this range are impossible, so the reading is invalid */
 #define RANGE_MIN_MM        20          /* HC-SR04 can not see closer       */
-#define RANGE_MAX_MM        (SENSOR_TO_BOTTOM_MM + 20)
+#define RANGE_EXTRA_MM      20          /* max = sensor height + 2 cm       */
 
 /* =========================================================================
  * 4. TIMING
@@ -144,13 +149,20 @@
 #define THINGSPEAK_HOST     "api.thingspeak.com"
 #define THINGSPEAK_PORT     80          /* plain HTTP: short connection time */
 
-/* The free ThingSpeak license accepts at most 1 update per 15 s per channel.
- * With a paid license you can make this 10 (= 1 s). */
-#define UPLOAD_PERIOD_TICKS 150         /* send the status every 15 s        */
+/* ThingSpeak accepts at most 1 update per channel:
+ *   free license : every 15 s
+ *   paid license : every 1 s  (faster is not possible, also not paid)
+ * We use the paid license: status every 1 s (requirement). Set this to 0
+ * for a free account (also paidLicense in hmi/plugin.js). */
+#define THINGSPEAK_PAID     1
 
-/* How often we GET the last command from the command channel. Reading is
- * not limited by ThingSpeak, but every request wakes up the radio. */
-#define COMMAND_POLL_TICKS  30          /* every 3 s                         */
+#if THINGSPEAK_PAID
+ #define UPLOAD_PERIOD_TICKS 10         /* send the status every 1 s         */
+ #define COMMAND_POLL_TICKS  10         /* read the command every 1 s        */
+#else
+ #define UPLOAD_PERIOD_TICKS 150        /* send the status every 15 s        */
+ #define COMMAND_POLL_TICKS  30         /* read the command every 3 s        */
+#endif
 
 #define HTTP_TIMEOUT_TICKS  50          /* no answer in 5 s -> give up       */
 #define WIFI_RETRY_TICKS    100         /* try to reconnect every 10 s       */

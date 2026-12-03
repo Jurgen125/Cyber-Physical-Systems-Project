@@ -13,9 +13,11 @@
  *
  *  Channel 2 "FlowState commands" - the dashboard writes, the Arduino READS
  *  (HTTP GET /channels/ID/feeds/last.json):
- *    field1 command (1 FILL, 2 DRAIN, 3 STOP, 4 ACK, 5 THRESHOLDS)
+ *    field1 command (1 FILL, 2 DRAIN, 3 STOP, 4 ACK, 5 THRESHOLDS,
+ *                    6 SENSOR HEIGHT)
  *    field2..field5 new thresholds in mm (crit low, warn low, warn high,
  *                   crit high), only for command 5
+ *    field2         sensor height in mm, only for command 6
  *    The entry_id that ThingSpeak gives every new entry is the command number.
  *
  * Every request is: connect, send, then (in the next cycles) read the answer
@@ -23,7 +25,8 @@
  * simple (no "chunked" parts).
  *
  * Timing: the free ThingSpeak license accepts 1 update per 15 s, so the
- * status goes out every 15 s. Commands are read every 3 s.
+ * status goes out every 15 s and commands are read every 3 s. With a paid
+ * license (THINGSPEAK_PAID 1 in config.h) both happen every 1 s.
  * Connecting takes about 0.1-0.2 s and blocks the main loop, but NOT the
  * tank: measuring, the state machine and the pump run in the 100 ms
  * interrupt (cycle.c).
@@ -66,6 +69,7 @@ static int      reply_length = 0;
 static bool     first_upload = true;
 static uint32_t last_upload_tick = 0;
 static uint32_t last_command_tick = 0;
+static int      last_job = JOB_NONE;     /* to take turns when both are due */
 
 static long     last_command_id = -1;   /* -1 = we did not read the channel yet */
 static int      last_command_result = RESULT_OK;
@@ -142,9 +146,13 @@ static void make_status_text(const tank_status_t *st, char *text, int size)
     who = "pump off (safe)";
   }
 
-  snprintf(text, size, "%s | %s | pump %s | alarm %s | cmd %ld %s",
+  int height = cycle_get_sensor_height();
+
+  /* the HMI reads the sensor height from "sensor 25.0 cm" */
+  snprintf(text, size, "%s | %s | pump %s | alarm %s | sensor %d.%d cm | cmd %ld %s",
            sm_state_name(st->state), who, sm_pump_name(st->pump),
            st->alarm == ALARM_ACTIVE ? "ACTIVE" : (st->alarm == ALARM_ACKED ? "acknowledged" : "off"),
+           height / 10, height % 10,
            last_command_id < 0 ? 0L : last_command_id,
            sm_result_text(last_command_result));
 }
@@ -278,6 +286,12 @@ static void finish_command_read(const char *body)
     } else {
       last_command_result = RESULT_BAD_THRESHOLDS;
     }
+  } else if (command == CMD_SENSOR_HEIGHT) {
+    if (read_number_after(body, "\"field2\":", &t1)) {
+      last_command_result = cycle_command_sensor_height((int)t1);
+    } else {
+      last_command_result = RESULT_BAD_HEIGHT;
+    }
   } else {
     last_command_result = RESULT_UNKNOWN_COMMAND;
   }
@@ -379,6 +393,9 @@ void thingspeak_init(void)
 
 void thingspeak_step(uint32_t tick)
 {
+  bool upload_due;
+  bool command_due;
+
   if (COMMS_ENABLED == 0 || wifi_module_found == false) {
     return;
   }
@@ -397,11 +414,17 @@ void thingspeak_step(uint32_t tick)
     return;
   }
 
-  /* 3. start a new request: status first, then the command */
-  if (first_upload || tick - last_upload_tick >= UPLOAD_PERIOD_TICKS) {
+  /* 3. start a new request. If both are due, take turns, so the command
+   *    read is not skipped when the uploads are fast (paid license). */
+  upload_due = first_upload || tick - last_upload_tick >= UPLOAD_PERIOD_TICKS;
+  command_due = tick - last_command_tick >= COMMAND_POLL_TICKS;
+
+  if (upload_due && (command_due == false || last_job != JOB_UPLOAD)) {
     start_upload(tick);
-  } else if (tick - last_command_tick >= COMMAND_POLL_TICKS) {
+    last_job = JOB_UPLOAD;
+  } else if (command_due) {
     start_command_read(tick);
+    last_job = JOB_READ_COMMAND;
   }
 }
 

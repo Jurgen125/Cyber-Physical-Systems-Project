@@ -46,7 +46,8 @@ def build_preview(port):
     css = (HMI_DIR / "plugin.css").read_text(encoding="utf-8")
     js = (HMI_DIR / "plugin.js").read_text(encoding="utf-8")
     test = ("window.FLOWSTATE_TEST = {baseUrl: 'http://127.0.0.1:%d', statusChannelId: '1001', "
-            "statusReadKey: 'STATUSREAD', commandWriteKey: 'CMDWRITE'};\n" % port)
+            "statusReadKey: 'STATUSREAD', commandWriteKey: 'CMDWRITE', paidLicense: %s};\n"
+            % (port, "true" if MIN_GAP <= 1 else "false"))
     return html.replace("%%PLUGIN_CSS%%", css).replace("%%PLUGIN_JAVASCRIPT%%", test + js)
 
 

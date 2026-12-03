@@ -25,6 +25,7 @@ extern "C" {
 #define CMD_STOP        3
 #define CMD_ACK         4
 #define CMD_THRESHOLDS  5
+#define CMD_SENSOR_HEIGHT 6   /* field2 = sensor height in mm */
 
 void thingspeak_init(void);
 void thingspeak_step(uint32_t tick);

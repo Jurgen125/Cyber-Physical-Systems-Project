@@ -3,7 +3,7 @@
  *
  * TC3: every 100 ms an interrupt. The interrupt routine TC3_Handler() runs
  *      the complete control cycle (cycle.c): measure, filter, state machine,
- *      pump, buzzer. After that it wakes up the main loop, which does the
+ *      pump. After that it wakes up the main loop, which does the
  *      ThingSpeak communication.
  *      Clock: 32.768 kHz crystal -> generator 4 -> TC3, prescaler 16
  *             = 2048 Hz, so 205 counts = 100.1 ms.
@@ -165,8 +165,8 @@ void TC3_Handler(void)
 
     tick_count = tick_count + 1;
 
-    /* measure -> filter -> state machine -> pump and buzzer (cycle.c) */
-    cycle_run(tick_count);
+    /* measure -> filter -> state machine -> pump (cycle.c) */
+    cycle_run();
 
     /* wake up the main loop for the communication part */
     new_tick = true;

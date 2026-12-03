@@ -4,7 +4,7 @@
  *   1. take the result of the measurement that started 100 ms ago
  *   2. filter it and turn the distance into a water level
  *   3. run the state machine
- *   4. drive the pump (H-bridge) and the buzzer
+ *   4. drive the pump (H-bridge)
  *   5. start the next measurement
  *
  * Because this runs inside the interrupt, the tank stays safe even when the
@@ -28,7 +28,7 @@ extern "C" {
 void cycle_init(void);
 
 /* The 100 ms cycle. Only called by TC3_Handler() in timer.c. */
-void cycle_run(uint32_t tick);
+void cycle_run(void);
 
 /* Safe copy of the tank status for the main loop.
  * status->pump is what the pump is REALLY doing. */

@@ -195,15 +195,6 @@ int sm_get_pump(void)
   return PUMP_STOP;                /* STARTUP and FAULT: safe = off */
 }
 
-/* Buzzer: CRITICAL or FAULT, until the operator acknowledges (F7) */
-bool sm_buzzer_wanted(void)
-{
-  if ((state == STATE_CRITICAL || state == STATE_FAULT) && alarm_acked == false) {
-    return true;
-  }
-  return false;
-}
-
 void sm_get_status(tank_status_t *status)
 {
   int percent;
@@ -259,7 +250,7 @@ int sm_command_pump(int direction)
   return RESULT_OK;
 }
 
-/* Operator: acknowledge the alarm (stops the buzzer) */
+/* Operator: acknowledge the alarm shown on the dashboard */
 int sm_command_ack(void)
 {
   if (state != STATE_CRITICAL && state != STATE_FAULT) {

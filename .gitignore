@@ -103,3 +103,6 @@ ehthumbs.db
 # *.cppproj C++ project file
 # *.c *.h *.cpp *.S   source files
 # src/ config/ asf/ (if you track ASF sources)
+# Wi-Fi password and ThingSpeak keys (copy main/secrets.example.h)
+main/secrets.h
+__pycache__/

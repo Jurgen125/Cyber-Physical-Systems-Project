@@ -1,61 +1,96 @@
 /*
- * FlowState - edge filter implementation
- *
- * Stage 1 removes isolated spikes with a median of five samples.
- * Stage 2 smooths the median values with a moving average of four values.
+ * filter.c - edge filter: median of 5, then average of 4
  */
 #include "filter.h"
-#include <string.h>
 
-void filter_reset(filter_t *f)
+/* last 5 raw readings */
+static int median_buffer[MEDIAN_SIZE];
+static int median_count = 0;      /* how many places are filled */
+static int median_next = 0;       /* where the next reading goes */
+
+/* last 4 medians */
+static int average_buffer[AVERAGE_SIZE];
+static int average_count = 0;
+static int average_next = 0;
+
+void filter_reset(void)
 {
-  /* Zeroing all values makes startup and recovery begin with no old samples. */
-  memset(f, 0, sizeof(*f));
+  median_count = 0;
+  median_next = 0;
+  average_count = 0;
+  average_next = 0;
 }
 
-int16_t filter_push(filter_t *f, int16_t x)
+/* Sort a small list from small to big (insertion sort, fine for 5 values) */
+static void sort_list(int list[], int length)
 {
-  /* Stage 1 removes isolated spikes.
-   * Example: [10, 11, 200, 12, 11] becomes 11 rather than trusting 200. */
-  f->mBuf[f->mHead] = x;
-  f->mHead = (uint8_t)((f->mHead + 1) % MEDIAN_WINDOW);
-  if (f->mCount < MEDIAN_WINDOW) {
-    f->mCount++;
-  }
+  int i;
+  int j;
+  int temp;
 
-  int16_t sorted[MEDIAN_WINDOW];
-  uint8_t count = f->mCount;
-
-  /* Copy only the used samples into a temporary array. */
-  for (uint8_t i = 0; i < count; i++) {
-    sorted[i] = f->mBuf[i];
-  }
-
-  /* Sort the temporary values from smallest to largest. */
-  for (uint8_t i = 1; i < count; i++) {
-    for (uint8_t j = i; j > 0 && sorted[j] < sorted[j - 1]; j--) {
-      int16_t temp = sorted[j];
-      sorted[j] = sorted[j - 1];
-      sorted[j - 1] = temp;
+  for (i = 1; i < length; i++) {
+    j = i;
+    while (j > 0 && list[j] < list[j - 1]) {
+      temp = list[j];
+      list[j] = list[j - 1];
+      list[j - 1] = temp;
+      j--;
     }
   }
+}
 
-  const int16_t median = (int16_t)(
-    ((int32_t)sorted[(count - 1) / 2] + sorted[count / 2]) / 2
-  );
+/* Step 1: put the reading in the buffer and return the median */
+static int median_step(int reading)
+{
+  int sorted[MEDIAN_SIZE];
+  int i;
 
-  /* Stage 2 averages the last four median values.
-   * The sum is updated instead of repeatedly adding all four values. */
-  if (f->aCount == AVG_WINDOW) {
-    f->aSum -= f->aBuf[f->aHead];
-  } else {
-    f->aCount++;
+  median_buffer[median_next] = reading;
+  median_next = median_next + 1;
+  if (median_next == MEDIAN_SIZE) {
+    median_next = 0;              /* go round: overwrite the oldest */
+  }
+  if (median_count < MEDIAN_SIZE) {
+    median_count = median_count + 1;
   }
 
-  f->aBuf[f->aHead] = median;
-  f->aSum += median;
-  f->aHead = (uint8_t)((f->aHead + 1) % AVG_WINDOW);
+  /* copy, sort, take the middle one */
+  for (i = 0; i < median_count; i++) {
+    sorted[i] = median_buffer[i];
+  }
+  sort_list(sorted, median_count);
 
-  /* Rounded division gives a stable integer result. */
-  return (int16_t)((f->aSum + f->aCount / 2) / f->aCount);
+  if (median_count % 2 == 1) {
+    return sorted[median_count / 2];
+  }
+  /* even number of values (only while starting up): average of the two middle ones */
+  return (sorted[median_count / 2 - 1] + sorted[median_count / 2]) / 2;
+}
+
+/* Step 2: put the median in the buffer and return the average */
+static int average_step(int median)
+{
+  int i;
+  int sum = 0;
+
+  average_buffer[average_next] = median;
+  average_next = average_next + 1;
+  if (average_next == AVERAGE_SIZE) {
+    average_next = 0;
+  }
+  if (average_count < AVERAGE_SIZE) {
+    average_count = average_count + 1;
+  }
+
+  for (i = 0; i < average_count; i++) {
+    sum = sum + average_buffer[i];
+  }
+  /* + count/2 so the division rounds instead of cutting off */
+  return (sum + average_count / 2) / average_count;
+}
+
+int filter_add(int distance_mm)
+{
+  int median = median_step(distance_mm);
+  return average_step(median);
 }

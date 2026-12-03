@@ -27,7 +27,6 @@ REGISTERS.md   all registers used (GPIO, TC3, TC4, EIC, sleep)
 | `filter.c` | median of 5, then average of 4 |
 | `statemachine.c` | STARTUP / NORMAL / WARNING / CRITICAL / FAULT |
 | `pump.c` | H-bridge with 4 MOSFETs, safe switching |
-| `buzzer.c` | alarm beep |
 | `cycle.c` | the 100 ms cycle (runs in the TC3 interrupt) |
 | `thingspeak.c` | HTTP POST status, HTTP GET commands |
 | `power.c` | peripherals off, sleep between interrupts |

@@ -48,10 +48,6 @@
 #define ECHO_BIT            10
 #define ECHO_EXTINT         10          /* PA10 is external interrupt EXTINT[10] */
 
-/* Buzzer (active buzzer: pin high = sound) */
-#define BUZZER_PORT         PORT_B      /* D5 -> buzzer                    */
-#define BUZZER_BIT          11
-
 /* H-bridge with 4 MOSFETs that drives the pump in two directions.
  *
  *                 +V (pump supply)
@@ -137,10 +133,6 @@
 /* State machine */
 #define FAULT_ENTER_COUNT   3           /* 3 bad readings in a row  -> FAULT */
 #define FAULT_EXIT_COUNT    3           /* 3 good readings in a row -> leave */
-
-/* Buzzer beeps: 0.5 s on, 0.5 s off (saves energy, still loud) */
-#define BEEP_PERIOD_TICKS   10
-#define BEEP_ON_TICKS       5
 
 /* =========================================================================
  * 5. THINGSPEAK  (keys and Wi-Fi password are in secrets.h, not in git)

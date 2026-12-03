@@ -10,13 +10,14 @@
  *       2. filter it: median of 5 + average of 4 (filter.c)
  *       3. state machine: STARTUP / NORMAL / WARNING / CRITICAL / FAULT
  *          (statemachine.c)
- *       4. drive the pump through the H-bridge (pump.c) and the buzzer (buzzer.c)
+ *       4. drive the pump through the H-bridge (pump.c)
  *       5. start the next measurement
  *
  *   The interrupt also wakes up the main loop below. The main loop then does
  *   the communication with ThingSpeak (thingspeak.c):
- *       - every 15 s: HTTP POST of the status (level, pump, state, alarm, ...)
- *       - every 3 s : HTTP GET of the newest command (fill, drain, stop, ack)
+ *       - every 1 s: HTTP POST of the status (level, pump, state, alarm, ...)
+ *       - every 1 s: HTTP GET of the newest command (fill, drain, stop, ack)
+ *       (free ThingSpeak license: 15 s and 3 s, see THINGSPEAK_PAID)
  *   and after that the processor goes to sleep again (power.c) until the
  *   next interrupt.
  *
@@ -33,7 +34,6 @@
  *   filter.c        edge filter
  *   statemachine.c  the states and the rules
  *   pump.c          H-bridge with 4 MOSFETs
- *   buzzer.c        alarm sound
  *   cycle.c         the 100 ms cycle
  *   power.c         sleep modes and switching off unused parts
  *   thingspeak.c    HTTP POST / GET with ThingSpeak
@@ -50,7 +50,6 @@
 #include "sensor.h"
 #include "statemachine.h"
 #include "pump.h"
-#include "buzzer.h"
 #include "cycle.h"
 #include "power.h"
 #include "network.h"
@@ -240,9 +239,8 @@ void print_status(void)
  * ========================================================================= */
 void setup()
 {
-  /* 1. outputs first, straight into the safe state: pump off, buzzer off */
+  /* 1. outputs first, straight into the safe state: pump off */
   pump_init();
-  buzzer_init();
 
   /* 2. sensor (TRIG output, ECHO interrupt), state machine, filter */
   sensor_init();

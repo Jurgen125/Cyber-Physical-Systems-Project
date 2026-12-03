@@ -73,7 +73,6 @@ void sm_update(bool valid, int level_mm);
 
 int  sm_get_state(void);
 int  sm_get_pump(void);
-bool sm_buzzer_wanted(void);
 void sm_get_status(tank_status_t *status);
 
 /* Commands from the operator. They return one of the RESULT_ values. */

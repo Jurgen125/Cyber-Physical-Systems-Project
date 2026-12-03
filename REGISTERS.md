@@ -12,7 +12,6 @@ GPIO, timers, the external interrupt and sleep are all set up with registers
 |---|---|---|---|---|
 | HC-SR04 TRIG | D1 | PA23 | `TRIG_PORT/BIT` | output, start low |
 | HC-SR04 ECHO | D2 | PA10 (EXTINT10) | `ECHO_PORT/BIT` | input, pull-down, PMUX A (EIC) |
-| Buzzer | D5 | PB11 | `BUZZER_PORT/BIT` | output, start off |
 | H-bridge IN1 (P-channel left) | D3 | PA11 | `HB_IN1_*` | output, start off |
 | H-bridge IN2 (N-channel left) | D4 | PB10 | `HB_IN2_*` | output, start off |
 | H-bridge IN3 (P-channel right) | D7 | PA21 | `HB_IN3_*` | output, start off |
@@ -21,7 +20,7 @@ GPIO, timers, the external interrupt and sleep are all set up with registers
 | Register | Value | Why (gpio.c) | Verified by |
 |---|---|---|---|
 | `PORT->Group[g].PINCFG[n]` | `0` | plain output: no mux, no pull | |
-| `PORT->Group[g].OUTSET / OUTCLR` | safe level written **before** `DIRSET` | pump and buzzer off from the first instant, no glitch | logic analyser at reset |
+| `PORT->Group[g].OUTSET / OUTCLR` | safe level written **before** `DIRSET` | pump off from the first instant, no glitch | logic analyser at reset |
 | `PORT->Group[g].DIRSET` | outputs | pin becomes output | |
 | `PORT->Group[g].DIRCLR` + `OUTCLR` + `PINCFG = INEN \| PULLEN` | echo | input with pull-down (OUT = 0 selects pull-down) | |
 | `PORT->Group[g].PMUX[n/2]` + `PINCFG.PMUXEN` | function A on PA10 | echo pin goes to the EIC | |
@@ -51,7 +50,7 @@ A change of direction (fill <-> drain) always goes through STOP for one
 
 `TC3_Handler` runs the whole cycle (`cycle_run()` in cycle.c):
 read the last echo -> range check -> filter (median 5 + average 4) ->
-state machine -> H-bridge + buzzer -> start the next measurement.
+state machine -> H-bridge -> start the next measurement.
 Then it sets a flag that wakes the main loop for communication.
 
 ## 3. Stopwatch TC4 (16-bit) - echo timing

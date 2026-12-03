@@ -7,7 +7,6 @@
 #include "filter.h"
 #include "statemachine.h"
 #include "pump.h"
-#include "buzzer.h"
 #include "cycle.h"
 
 /* test mode, set from the main loop, read in the interrupt -> volatile */
@@ -28,7 +27,7 @@ void cycle_init(void)
   sm_init();
 }
 
-void cycle_run(uint32_t tick)
+void cycle_run(void)
 {
   int distance = 0;
   bool valid;
@@ -73,7 +72,6 @@ void cycle_run(uint32_t tick)
 
   /* ---- STEP 4: outputs ---- */
   pump_update(sm_get_pump());
-  buzzer_update(sm_buzzer_wanted(), tick);
 
   /* ---- STEP 5: start the next measurement ---- */
   sensor_start();

@@ -106,3 +106,4 @@ ehthumbs.db
 # Wi-Fi password and ThingSpeak keys (copy main/secrets.example.h)
 main/secrets.h
 __pycache__/
+server/logs/

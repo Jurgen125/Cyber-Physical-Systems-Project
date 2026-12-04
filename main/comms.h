@@ -1,16 +1,16 @@
 /*
- * thingspeak.h - talk to ThingSpeak with HTTP POST and HTTP GET
+ * comms.h - talk to the FlowState server (laptop) with HTTP POST and HTTP GET
  *
  *   POST /update                     -> send our status to the status channel
  *   GET  /channels/ID/feeds/last.json -> read the newest command from the
  *                                       command channel
  *
- * thingspeak_step() is called by the main loop after every 100 ms interrupt.
+ * comms_step() is called by the main loop after every 100 ms interrupt.
  * It does at most ONE small piece of work per call, so the main loop goes
  * back to sleep quickly.
  */
-#ifndef THINGSPEAK_H
-#define THINGSPEAK_H
+#ifndef COMMS_H
+#define COMMS_H
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -27,17 +27,20 @@ extern "C" {
 #define CMD_THRESHOLDS  5
 #define CMD_SENSOR_HEIGHT 6   /* field2 = sensor height in mm */
 
-void thingspeak_init(void);
-void thingspeak_step(uint32_t tick);
+void comms_init(void);
+void comms_step(uint32_t tick);
 
 /* for the debug print */
-bool thingspeak_wifi_connected(void);
-int  thingspeak_uploads_ok(void);
-int  thingspeak_uploads_failed(void);
-long thingspeak_last_command(void);
+bool comms_wifi_connected(void);
+int  comms_uploads_ok(void);
+int  comms_uploads_failed(void);
+long comms_last_command(void);
+
+/* Short text about the last HTTP answer, for the serial monitor */
+const char *comms_debug_text(void);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* THINGSPEAK_H */
+#endif /* COMMS_H */

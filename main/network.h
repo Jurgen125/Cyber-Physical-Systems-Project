@@ -3,7 +3,7 @@
  *
  * WiFiNINA is a C++ library, so it can not be used inside a .c file.
  * These small functions are written in main.ino (which is C++) and only
- * pass the work on to the library. thingspeak.c (plain C) calls them.
+ * pass the work on to the library. comms.c (plain C) calls them.
  */
 #ifndef NETWORK_H
 #define NETWORK_H

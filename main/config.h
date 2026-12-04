@@ -135,26 +135,14 @@
 #define FAULT_EXIT_COUNT    3           /* 3 good readings in a row -> leave */
 
 /* =========================================================================
- * 5. THINGSPEAK  (keys and Wi-Fi password are in secrets.h, not in git)
+ * 5. COMMUNICATION  (server address, keys and Wi-Fi password are in
+ *    secrets.h, not in git)
  *    All times are counted in 100 ms ticks: 10 ticks = 1 second.
  * ========================================================================= */
-#define THINGSPEAK_HOST     "api.thingspeak.com"
-#define THINGSPEAK_PORT     80          /* plain HTTP: short connection time */
-
-/* ThingSpeak accepts at most 1 update per channel:
- *   free license : every 15 s
- *   paid license : every 1 s  (faster is not possible, also not paid)
- * We use the paid license: status every 1 s (requirement). Set this to 0
- * for a free account (also paidLicense in hmi/plugin.js). */
-#define THINGSPEAK_PAID     1
-
-#if THINGSPEAK_PAID
- #define UPLOAD_PERIOD_TICKS 10         /* send the status every 1 s         */
- #define COMMAND_POLL_TICKS  10         /* read the command every 1 s        */
-#else
- #define UPLOAD_PERIOD_TICKS 150        /* send the status every 15 s        */
- #define COMMAND_POLL_TICKS  30         /* read the command every 3 s        */
-#endif
+/* The server on the laptop has no limit, so both happen every second.
+ * (If you ever point SERVER_HOST to the free ThingSpeak, use 150 and 30.) */
+#define UPLOAD_PERIOD_TICKS 10          /* send the status every 1 s         */
+#define COMMAND_POLL_TICKS  10          /* read the command every 1 s        */
 
 #define HTTP_TIMEOUT_TICKS  50          /* no answer in 5 s -> give up       */
 #define WIFI_RETRY_TICKS    100         /* try to reconnect every 10 s       */

@@ -1,7 +1,11 @@
 /*
- * thingspeak.c - talk to ThingSpeak with HTTP POST and HTTP GET
+ * comms.c - talk to the FlowState server with HTTP POST and HTTP GET
  *
- * Two ThingSpeak channels:
+ * The server is server/flowstate_server.py on the laptop (SERVER_HOST and
+ * SERVER_PORT in secrets.h). It speaks the same HTTP "language" as
+ * ThingSpeak, so the Arduino could also talk to api.thingspeak.com.
+ *
+ * Two channels on the server:
  *
  *  Channel 1 "FlowState status" - the Arduino WRITES (HTTP POST /update):
  *    field1 level (cm)            field5 state (0 STARTUP, 1 NORMAL, 2 WARNING,
@@ -18,15 +22,13 @@
  *    field2..field5 new thresholds in mm (crit low, warn low, warn high,
  *                   crit high), only for command 5
  *    field2         sensor height in mm, only for command 6
- *    The entry_id that ThingSpeak gives every new entry is the command number.
+ *    The entry_id that the server gives every new entry is the command number.
  *
  * Every request is: connect, send, then (in the next cycles) read the answer
  * until the server closes the connection. We use HTTP/1.0 so the answer is
  * simple (no "chunked" parts).
  *
- * Timing: the free ThingSpeak license accepts 1 update per 15 s, so the
- * status goes out every 15 s and commands are read every 3 s. With a paid
- * license (THINGSPEAK_PAID 1 in config.h) both happen every 1 s.
+ * Timing: the status goes out every 1 s and commands are read every 1 s.
  * Connecting takes about 0.1-0.2 s and blocks the main loop, but NOT the
  * tank: measuring, the state machine and the pump run in the 100 ms
  * interrupt (cycle.c).
@@ -40,12 +42,12 @@
 #include "cycle.h"
 #include "statemachine.h"
 #include "power.h"
-#include "thingspeak.h"
+#include "comms.h"
 
 #if __has_include("secrets.h")
  #include "secrets.h"
 #else
- #error "Copy main/secrets.example.h to main/secrets.h and fill in your Wi-Fi and ThingSpeak keys"
+ #error "Copy main/secrets.example.h to main/secrets.h and fill in your Wi-Fi, server address and keys"
 #endif
 
 /* what the connection is busy with */
@@ -73,6 +75,10 @@ static int      last_job = JOB_NONE;     /* to take turns when both are due */
 
 static long     last_command_id = -1;   /* -1 = we did not read the channel yet */
 static int      last_command_result = RESULT_OK;
+
+/* what happened with the last request, for the serial monitor */
+static char     debug_text[100] = "";
+static const char *job_name_for_debug = "";
 
 static int      uploads_ok = 0;
 static int      uploads_failed = 0;
@@ -133,7 +139,7 @@ static bool read_number_after(const char *text, const char *key, long *number)
   return true;
 }
 
-/* Status in words, for the "status" field of ThingSpeak */
+/* Status in words, for the "status" field */
 static void make_status_text(const tank_status_t *st, char *text, int size)
 {
   const char *who;
@@ -157,10 +163,26 @@ static void make_status_text(const tank_status_t *st, char *text, int size)
            sm_result_text(last_command_result));
 }
 
+/* Remember a short description of the last answer (no keys in it) */
+static void set_debug(const char *what, const char *text)
+{
+  int i;
+  int length;
+
+  snprintf(debug_text, sizeof(debug_text), "%s: %s", what, text);
+  length = strlen(debug_text);
+  for (i = 0; i < length; i++) {
+    if (debug_text[i] == '\r' || debug_text[i] == '\n') {
+      debug_text[i] = ' ';            /* keep it on one line */
+    }
+  }
+}
+
 /* Connect and send the request that is in "request[]" */
 static bool send_request(uint32_t tick)
 {
-  if (net_tcp_open(server_ip, THINGSPEAK_PORT) == false) {
+  if (net_tcp_open(server_ip, SERVER_PORT) == false) {
+    set_debug(job_name_for_debug, "connect failed");
     have_server_ip = false;                   /* maybe the IP changed: look it up again */
     return false;
   }
@@ -192,7 +214,7 @@ static void start_upload(uint32_t tick)
 
   snprintf(request, sizeof(request),
            "POST /update HTTP/1.0\r\n"
-           "Host: " THINGSPEAK_HOST "\r\n"
+           "Host: " SERVER_HOST "\r\n"
            "Content-Type: application/x-www-form-urlencoded\r\n"
            "Content-Length: %d\r\n"
            "Connection: close\r\n"
@@ -202,6 +224,7 @@ static void start_upload(uint32_t tick)
 
   first_upload = false;
   last_upload_tick = tick;
+  job_name_for_debug = "POST status";
 
   if (send_request(tick)) {
     job = JOB_UPLOAD;
@@ -213,7 +236,7 @@ static void start_upload(uint32_t tick)
 
 static void finish_upload(const char *body)
 {
-  /* ThingSpeak answers with the number of the new entry, or 0 if it
+  /* The server answers with the number of the new entry, or 0 if it
    * refused the update (too fast for the license, or a wrong key) */
   if (atol(body) > 0) {
     uploads_ok++;
@@ -228,12 +251,13 @@ static void start_command_read(uint32_t tick)
 {
   snprintf(request, sizeof(request),
            "GET /channels/%s/feeds/last.json?api_key=%s HTTP/1.0\r\n"
-           "Host: " THINGSPEAK_HOST "\r\n"
+           "Host: " SERVER_HOST "\r\n"
            "Connection: close\r\n"
            "\r\n",
            COMMAND_CHANNEL_ID, COMMAND_READ_KEY);
 
   last_command_tick = tick;
+  job_name_for_debug = "GET command";
   if (send_request(tick)) {
     job = JOB_READ_COMMAND;
   }
@@ -246,7 +270,7 @@ static void finish_command_read(const char *body)
   long t1 = 0, t2 = 0, t3 = 0, t4 = 0;
 
   if (read_number_after(body, "\"entry_id\":", &id) == false) {
-    /* the channel is still empty (ThingSpeak answers -1) */
+    /* the channel is still empty (the server answers -1) */
     if (last_command_id < 0 && strncmp(body, "-1", 2) == 0) {
       last_command_id = 0;
     }
@@ -314,6 +338,7 @@ static void continue_job(uint32_t tick)
   /* still waiting? */
   if (net_tcp_is_open() && reply_length < (int)sizeof(reply) - 1) {
     if (tick - job_start_tick > HTTP_TIMEOUT_TICKS) {
+      set_debug(job_name_for_debug, "timeout");
       net_tcp_close();                      /* no answer: give up */
       if (job == JOB_UPLOAD) {
         uploads_failed++;
@@ -327,7 +352,18 @@ static void continue_job(uint32_t tick)
   net_tcp_close();
   body = strstr(reply, "\r\n\r\n");         /* the body starts after the empty line */
 
-  if (body == NULL || strstr(reply, " 200 ") == NULL) {
+  /* debug: first line of the answer + start of the body */
+  {
+    char line[90];
+    snprintf(line, sizeof(line), "%.30s | %.50s", reply, body != NULL ? body + 4 : "(no body)");
+    set_debug(job_name_for_debug, line);
+  }
+
+  if (job == JOB_READ_COMMAND && body != NULL && strstr(reply, " 404 ") != NULL &&
+      strncmp(body + 4, "-1", 2) == 0) {
+    /* empty command channel: the answer is "404" with body "-1" */
+    finish_command_read(body + 4);
+  } else if (body == NULL || strstr(reply, " 200 ") == NULL) {
     if (job == JOB_UPLOAD) {
       uploads_failed++;
     }
@@ -352,7 +388,7 @@ static void check_wifi(uint32_t tick)
     /* just connected */
     wifi_connected = true;
     net_wifi_low_power();
-    have_server_ip = net_find_ip(THINGSPEAK_HOST, server_ip);
+    have_server_ip = net_find_ip(SERVER_HOST, server_ip);
     last_wifi_try = tick;
   } else if (connected_now == false) {
     /* no Wi-Fi: stop what we were doing and try again every 10 s */
@@ -367,16 +403,16 @@ static void check_wifi(uint32_t tick)
     }
   }
 
-  /* connected, but we do not know the IP of ThingSpeak yet */
+  /* connected, but we do not know the IP of the server yet */
   if (wifi_connected && have_server_ip == false && tick - last_wifi_try >= WIFI_RETRY_TICKS) {
-    have_server_ip = net_find_ip(THINGSPEAK_HOST, server_ip);
+    have_server_ip = net_find_ip(SERVER_HOST, server_ip);
     last_wifi_try = tick;
   }
 }
 
 /* ------------------------------------------------------------ public */
 
-void thingspeak_init(void)
+void comms_init(void)
 {
   if (COMMS_ENABLED == 0) {
     net_wifi_off();
@@ -391,7 +427,7 @@ void thingspeak_init(void)
   last_wifi_try = 0;
 }
 
-void thingspeak_step(uint32_t tick)
+void comms_step(uint32_t tick)
 {
   bool upload_due;
   bool command_due;
@@ -428,22 +464,27 @@ void thingspeak_step(uint32_t tick)
   }
 }
 
-bool thingspeak_wifi_connected(void)
+bool comms_wifi_connected(void)
 {
   return wifi_connected;
 }
 
-int thingspeak_uploads_ok(void)
+int comms_uploads_ok(void)
 {
   return uploads_ok;
 }
 
-int thingspeak_uploads_failed(void)
+int comms_uploads_failed(void)
 {
   return uploads_failed;
 }
 
-long thingspeak_last_command(void)
+const char *comms_debug_text(void)
+{
+  return debug_text;
+}
+
+long comms_last_command(void)
 {
   return last_command_id;
 }

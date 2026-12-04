@@ -2,15 +2,21 @@
 
 Wireless tank monitoring with pump control on an Arduino MKR WiFi 1010.
 An HC-SR04 measures the water level every 100 ms, a state machine decides
-what the pump does, and the status goes to ThingSpeak over Wi-Fi every 1 s
-(paid ThingSpeak license). ThingSpeak is the web server; the Arduino does the
-HTTP POST and GET requests itself. The HMI is a ThingSpeak Plugin.
+what the pump does, and every 1 s the Arduino sends its status to a small
+web server on the laptop and reads the newest command (HTTP POST and GET).
+The laptop server also shows the dashboard in the browser.
+
+```
+Arduino --HTTP POST status (1 s)--> laptop: server/flowstate_server.py <-- browser (dashboard, 1 s)
+Arduino <-HTTP GET command (1 s)---
+```
 
 ```
 main/      Arduino firmware (C, one .ino for setup/loop and WiFiNINA)
-hmi/       ThingSpeak Plugin: plugin.html, plugin.css, plugin.js
-tools/     test tools for the laptop (fake ThingSpeak + fake Arduino)
-INTERFACE.md   ThingSpeak channels, fields and commands
+server/    the web server for the laptop (Python, no extra packages)
+hmi/       the dashboard: dashboard.html, dashboard.css, dashboard.js
+tools/     simulator.py: a fake Arduino for tests without hardware
+INTERFACE.md   HTTP requests, fields and commands
 REGISTERS.md   all registers used (GPIO, TC3, TC4, EIC, sleep)
 ```
 
@@ -20,7 +26,7 @@ REGISTERS.md   all registers used (GPIO, TC3, TC4, EIC, sleep)
 |---|---|
 | `main.ino` | `setup()`, `loop()`, WiFiNINA wrappers, serial test commands |
 | `config.h` | all pins, thresholds and timing |
-| `secrets.example.h` | template for Wi-Fi and ThingSpeak keys |
+| `secrets.example.h` | template for Wi-Fi, server address and keys |
 | `gpio.c` | pins via PORT registers |
 | `timer.c` | TC3 100 ms interrupt, TC4 stopwatch |
 | `sensor.c` | HC-SR04 trigger + echo via EIC interrupt |
@@ -28,48 +34,62 @@ REGISTERS.md   all registers used (GPIO, TC3, TC4, EIC, sleep)
 | `statemachine.c` | STARTUP / NORMAL / WARNING / CRITICAL / FAULT |
 | `pump.c` | H-bridge with 4 MOSFETs, safe switching |
 | `cycle.c` | the 100 ms cycle (runs in the TC3 interrupt) |
-| `thingspeak.c` | HTTP POST status, HTTP GET commands |
+| `comms.c` | HTTP POST status, HTTP GET commands (to the laptop server) |
 | `power.c` | peripherals off, sleep between interrupts |
 
 ## Setup
 
-### 1. ThingSpeak channels
+### 1. Network
 
-Make two channels on thingspeak.com:
+The Arduino and the laptop must be on the **same 2.4 GHz Wi-Fi network**.
+School networks (eduroam, or networks that block devices from talking to
+each other) do not work. A phone hotspot works:
 
-1. **FlowState status** with 8 fields: Level cm, Level %, Pump, Control,
-   State, Alarm, Last command, Command result (see INTERFACE.md).
-2. **FlowState commands** with 5 fields: Command, Crit low, Warn low,
-   Warn high, Crit high.
+- iPhone: Settings -> Personal Hotspot -> turn on "Maximize Compatibility".
+- Android: Hotspot -> AP band -> 2.4 GHz.
 
-Write down: status channel ID + write key + read key, command channel ID +
-write key + read key.
+Connect the laptop to the hotspot too. Traffic between the Arduino and the
+laptop stays inside the hotspot and uses no mobile data.
 
-### 2. Arduino
+### 2. Start the server on the laptop
+
+```
+python server/flowstate_server.py
+```
+
+It prints the laptop address, for example
+`Address for SERVER_HOST : 172.20.10.2`. The first time Windows asks if
+Python may accept connections: click **Allow**.
+
+### 3. Arduino
 
 1. Copy `main/secrets.example.h` to `main/secrets.h` (this file is in
-   `.gitignore`, never commit it) and fill in the Wi-Fi name/password, the
-   status write key, the command channel ID and the command read key.
+   `.gitignore`, never commit it) and fill in:
+   - `WIFI_SSID` / `WIFI_PASS`: the hotspot;
+   - `SERVER_HOST`: the address the server printed;
+   - the three keys: make up any letters and digits. The server reads them
+     from the same file.
 2. Arduino IDE: install the board package "Arduino SAMD Boards" and the
    library "WiFiNINA". Open `main/main.ino`, board "Arduino MKR WiFi 1010".
-3. Check `THINGSPEAK_PAID` in `config.h` (1 = paid license, 1 s updates;
-   0 = free, 15 s). The sensor height can be set in the HMI; the start value
-   is `SENSOR_TO_BOTTOM_MM` in `config.h`.
-4. Upload. With `DEBUG_SERIAL = 1` the Serial Monitor (115200) shows the
-   status twice per second. Type `HELP` for test commands
-   (`SIM 12`, `SIM FAULT`, `REAL`, `FILL`, `DRAIN`, `STOP`, `ACK`,
-   `HEIGHT 25`).
-5. For the energy measurement set `DEBUG_SERIAL 0` (USB is then detached).
+3. Upload. With `DEBUG_SERIAL = 1` the Serial Monitor (115200) shows the
+   status twice per second and the last answer of the server. Type `HELP` for
+   test commands (`SIM 12`, `SIM FAULT`, `REAL`, `FILL`, `DRAIN`, `STOP`,
+   `ACK`, `HEIGHT 25`).
+4. For the energy measurement set `DEBUG_SERIAL 0` (USB is then detached).
 
-### 3. HMI as ThingSpeak Plugin
+If the laptop gets another address (other network), change `SERVER_HOST`
+and upload again.
 
-1. ThingSpeak -> Apps -> Plugins -> New -> Custom.
-2. Paste `hmi/plugin.html` in the HTML pane, `hmi/plugin.css` in the CSS pane
-   and `hmi/plugin.js` in the JavaScript pane.
-3. At the top of the JavaScript pane fill in the status channel ID, status
-   read key and command write key, and `paidLicense` (same as
-   `THINGSPEAK_PAID`).
-4. Save and add the plugin to the private view of the status channel.
+### 4. Dashboard
+
+Open `http://127.0.0.1:9100` on the laptop, or the address the server
+printed on another device in the same network. Set the sensor height
+(distance from the sensor to the tank floor) in the "Sensor height" card.
+
+### 5. Logs
+
+Every status and every command is saved with a time stamp in
+`server/logs/status_<date>.csv` and `server/logs/commands_<date>.csv`.
 
 ## Hardware notes
 
@@ -81,17 +101,15 @@ write key + read key.
   inverted.
 - **Pump direction wrong?** Set `PUMP_SWAP_DIRECTION 1`.
 - **Echo:** the HC-SR04 gives 5 V; a level shifter on D2 brings it to 3.3 V.
-- **Security:** plain HTTP is used (faster, less energy), so the API keys go
-  over the network unencrypted. Accepted for this project; use port 443
-  (HTTPS) in a real installation.
+- **Security:** plain HTTP inside the local network, keys are not encrypted
+  and anyone in the same network can open the dashboard. Accepted for this
+  prototype.
 
 ## Testing without hardware
 
 ```
-python tools/fake_thingspeak.py --min-gap 1
-python tools/simulator.py --upload 1 --poll 1
+python server/flowstate_server.py --test
+python tools/simulator.py
 ```
 
-Open http://127.0.0.1:9100/preview to see the HMI with the fake Arduino.
-`simulator.py` can also run against the real ThingSpeak with your own keys
-(see the top of the file).
+Open http://127.0.0.1:9100 to see the dashboard with the fake Arduino.

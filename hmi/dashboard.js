@@ -1,30 +1,23 @@
-// FlowState HMI - runs as a ThingSpeak Plugin (JavaScript pane).
+// FlowState HMI - the dashboard. It is served by the server on the laptop
+// (server/flowstate_server.py), which also fills in the settings below.
 //
 // It reads the status channel with HTTP GET and writes commands to the
 // command channel with HTTP POST. The Arduino reads those commands with GET.
-//
-// FILL IN YOUR OWN CHANNEL ID AND KEYS HERE:
-var FLOWSTATE = {
-  baseUrl: "https://api.thingspeak.com",
-  statusChannelId: "STATUS_CHANNEL_ID",   // channel 1 "FlowState status"
-  statusReadKey: "STATUS_READ_KEY",       // channel 1, Read API Key
-  commandWriteKey: "COMMAND_WRITE_KEY",   // channel 2 "FlowState commands", Write API Key
-  paidLicense: true                       // true = paid ThingSpeak (1 update per second), false = free (15 s)
+
+// Settings. The server puts its own values in window.FLOWSTATE_CONFIG.
+var FLOWSTATE = window.FLOWSTATE_CONFIG || {
+  baseUrl: "",                 // "" = the same server that gave us this page
+  statusChannelId: "1",
+  statusReadKey: "",
+  commandWriteKey: "",
+  updateSeconds: 1             // the Arduino sends its status every 1 s
 };
 
-// for testing on a laptop (preview.html sets this, the plugin does not)
-if (window.FLOWSTATE_TEST) {
-  FLOWSTATE = window.FLOWSTATE_TEST;
-}
-
-// ThingSpeak accepts 1 update per 15 s (free) or per 1 s (paid license).
-// The Arduino must use the same setting (THINGSPEAK_PAID in config.h).
-var PAID = FLOWSTATE.paidLicense === true;
-var UPLOAD_S = PAID ? 1 : 15;            // how often the Arduino sends its status
-var STATUS_EVERY_MS = PAID ? 1000 : 5000; // how often we read the newest status
-var CHART_EVERY_MS = PAID ? 5000 : 15000; // how often we read the graph data
-var LOST_AFTER_S = 3 * UPLOAD_S;         // 3 missed uploads -> connection lost
-var COMMAND_GAP_S = UPLOAD_S;            // 1 command per update interval
+var UPLOAD_S = FLOWSTATE.updateSeconds || 1;     // how often the Arduino sends its status
+var STATUS_EVERY_MS = UPLOAD_S * 1000;           // how often we read the newest status
+var CHART_EVERY_MS = 5000;                       // how often we read the graph data
+var LOST_AFTER_S = 3 * UPLOAD_S;                 // 3 missed updates -> connection lost
+var COMMAND_GAP_S = 1;                           // at most 1 command per second
 var CHART_POINTS = Math.ceil(15 * 60 / UPLOAD_S);   // 15 minutes of data
 
 var STATE_NAMES = ["STARTUP", "NORMAL", "WARNING", "CRITICAL", "FAULT"];
@@ -152,7 +145,7 @@ function show() {
   } else if (!manual) {
     el("manual-note").textContent = "Manual control is off: " + (CONTROL_NAMES[control] || "") + " is in control.";
   } else if (waitS > 0) {
-    el("manual-note").textContent = "Next command possible in " + waitS + " s (ThingSpeak limit).";
+    el("manual-note").textContent = "Next command possible in " + waitS + " s.";
   } else {
     el("manual-note").textContent = "";
   }
@@ -200,12 +193,12 @@ function sendCommand(code, extra) {
         waitingFor = { id: id, name: name };
         el("cmd-result").textContent = name + ": sent (#" + id + "), waiting for the Arduino...";
       } else {
-        el("cmd-result").textContent = name + ": refused by ThingSpeak (max 1 command per " + COMMAND_GAP_S + " s, or wrong key)";
+        el("cmd-result").textContent = name + ": refused by the server (too fast, or wrong key)";
       }
       show();
     })
     .catch(function () {
-      el("cmd-result").textContent = name + ": failed, ThingSpeak not reachable";
+      el("cmd-result").textContent = name + ": failed, server not reachable";
     });
 }
 

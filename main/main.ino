@@ -1,5 +1,5 @@
 /*
- * FlowState - water tank level control with one pump (H-bridge) and ThingSpeak
+ * FlowState - water tank level control with one pump (H-bridge) and a dashboard
  * Board: Arduino MKR WiFi 1010 (SAMD21G18A)
  *
  * HOW THE PROGRAM WORKS
@@ -14,10 +14,9 @@
  *       5. start the next measurement
  *
  *   The interrupt also wakes up the main loop below. The main loop then does
- *   the communication with ThingSpeak (thingspeak.c):
+ *   the communication with the server on the laptop (comms.c):
  *       - every 1 s: HTTP POST of the status (level, pump, state, alarm, ...)
  *       - every 1 s: HTTP GET of the newest command (fill, drain, stop, ack)
- *       (free ThingSpeak license: 15 s and 3 s, see THINGSPEAK_PAID)
  *   and after that the processor goes to sleep again (power.c) until the
  *   next interrupt.
  *
@@ -26,7 +25,7 @@
  *
  * FILES
  *   config.h        all pins, thresholds and times
- *   secrets.h       Wi-Fi password and ThingSpeak keys (make it from
+ *   secrets.h       Wi-Fi password, server address and keys (make it from
  *                   secrets.example.h, it is not in git)
  *   gpio.c          pins via the PORT registers (no pinMode / digitalWrite)
  *   timer.c         100 ms interrupt (TC3) and microsecond stopwatch (TC4)
@@ -36,7 +35,7 @@
  *   pump.c          H-bridge with 4 MOSFETs
  *   cycle.c         the 100 ms cycle
  *   power.c         sleep modes and switching off unused parts
- *   thingspeak.c    HTTP POST / GET with ThingSpeak
+ *   comms.c         HTTP POST / GET with the server on the laptop
  *   main.ino        setup(), loop(), the Wi-Fi library and the serial monitor
  *
  * Do not use attachInterrupt() anywhere: sensor.c has its own EIC_Handler.
@@ -53,11 +52,11 @@
 #include "cycle.h"
 #include "power.h"
 #include "network.h"
-#include "thingspeak.h"
+#include "comms.h"
 
 /* =========================================================================
  * WI-FI LIBRARY
- * WiFiNINA is C++, so these few functions are here and not in thingspeak.c
+ * WiFiNINA is C++, so these few functions are here and not in comms.c
  * ========================================================================= */
 WiFiClient client;
 
@@ -70,7 +69,7 @@ void net_wifi_start(const char *ssid, const char *password)
 {
   /* WiFi.begin() waits up to 10 s until it is connected. We only want to
    * START connecting, so we call the same driver function that WiFi.begin()
-   * uses inside. thingspeak.c checks every second if we are connected. */
+   * uses inside. comms.c checks every second if we are connected. */
   WiFiDrv::wifiSetPassphrase(ssid, strlen(ssid), password, strlen(password));
 }
 
@@ -93,7 +92,8 @@ bool net_find_ip(const char *host, uint8_t ip[4])
 {
   IPAddress address;
 
-  if (WiFi.hostByName(host, address) != 1) {
+  /* "192.168.1.20" is already an address; a name needs a DNS lookup */
+  if (address.fromString(host) == false && WiFi.hostByName(host, address) != 1) {
     return false;
   }
   ip[0] = address[0];
@@ -224,13 +224,15 @@ void print_status(void)
   Serial.print(" | alarm ");
   Serial.print(st.alarm);
   Serial.print(" | wifi ");
-  Serial.print(thingspeak_wifi_connected() ? "ok" : "no");
+  Serial.print(comms_wifi_connected() ? "ok" : "no");
   Serial.print(" up ");
-  Serial.print(thingspeak_uploads_ok());
+  Serial.print(comms_uploads_ok());
   Serial.print("/");
-  Serial.print(thingspeak_uploads_failed());
+  Serial.print(comms_uploads_failed());
   Serial.print(" cmd ");
-  Serial.println(thingspeak_last_command());
+  Serial.println(comms_last_command());
+  Serial.print("    last answer: ");
+  Serial.println(comms_debug_text());
 }
 #endif
 
@@ -258,7 +260,7 @@ void setup()
   timer_init();
 
   /* 5. Wi-Fi: only starts connecting, does not wait */
-  thingspeak_init();
+  comms_init();
 
   /* 6. go: the 100 ms interrupt starts now */
   timer_start();
@@ -270,7 +272,7 @@ void loop()
     uint32_t tick = timer_ticks();
 
     /* the control cycle already ran in the interrupt; now communicate */
-    thingspeak_step(tick);
+    comms_step(tick);
 
 #if DEBUG_SERIAL
     read_serial();

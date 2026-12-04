@@ -1,23 +1,22 @@
-# FlowState - ThingSpeak interface
+# FlowState - interface between Arduino, server and dashboard
 
-ThingSpeak is the web server. The Arduino does the HTTP requests itself
-(POST and GET) over Wi-Fi with plain HTTP (`api.thingspeak.com`, port 80).
-The HMI is a ThingSpeak Plugin that uses the same two channels.
+The web server runs on the laptop (`server/flowstate_server.py`, port 9100).
+The Arduino does the HTTP requests itself (POST and GET) over Wi-Fi with
+plain HTTP to `SERVER_HOST:SERVER_PORT` (secrets.h). The dashboard is served
+by the same server and uses the same requests.
 
-We use a paid ThingSpeak license: 1 update per second per channel. That is
-the fastest ThingSpeak allows (also paid), so the status reaches the HMI
-every 1 s, not every 100 ms. With a free account set `THINGSPEAK_PAID 0`
-(config.h) and `paidLicense: false` (plugin.js): then everything runs at
-15 s / 3 s.
+The requests have the same form as ThingSpeak's API, so the Arduino could
+also talk to api.thingspeak.com (then max 1 update per 15 s with a free
+license). The laptop server has no such limit: everything runs every 1 s.
 
 ```
-Arduino --HTTP POST /update (every 1 s)--------------> channel 1 "FlowState status"
-Arduino <-HTTP GET  /channels/ID/feeds/last.json (1 s)- channel 2 "FlowState commands"
-HMI     --HTTP GET  status (every 1 s)---------------> channel 1
-HMI     --HTTP POST /update (button)-----------------> channel 2
+Arduino   --HTTP POST /update (every 1 s)--------------> channel 1 "status"
+Arduino   <-HTTP GET  /channels/ID/feeds/last.json (1 s)- command channel (ID = COMMAND_CHANNEL_ID)
+Dashboard --HTTP GET  status (every 1 s)---------------> channel 1
+Dashboard --HTTP POST /update (button)-----------------> command channel
 ```
 
-## Channel 1 - "FlowState status" (written by the Arduino)
+## Channel 1 - status (written by the Arduino)
 
 | Field | Name | Values |
 |---|---|---|
@@ -31,14 +30,14 @@ HMI     --HTTP POST /update (button)-----------------> channel 2
 | field8 | Command result | 0 ok, 1 wrong state, 2 no alarm, 3 bad thresholds, 4 unknown, 5 bad sensor height |
 | status | Text | e.g. `NORMAL \| operator controls pump \| pump stopped \| alarm off \| sensor 25.0 cm \| cmd 3 ok` |
 
-The HMI reads the current sensor height from the `sensor 25.0 cm` part of
+The dashboard reads the current sensor height from the `sensor 25.0 cm` part of
 the status text (all 8 fields are in use).
 
 Request (body is `application/x-www-form-urlencoded`):
 
 ```
 POST /update HTTP/1.0
-Host: api.thingspeak.com
+Host: <SERVER_HOST>
 Content-Type: application/x-www-form-urlencoded
 Content-Length: ...
 Connection: close
@@ -46,10 +45,10 @@ Connection: close
 api_key=<status write key>&field1=12.4&field2=62&field3=0&...&status=...
 ```
 
-ThingSpeak answers with the new entry number, or `0` when the write is
-refused (too fast: max 1 write per 1 s paid / 15 s free, per channel).
+The server answers with the new entry number, or `0` when the write is
+refused (wrong key, or more than 5 writes per second on one channel).
 
-## Channel 2 - "FlowState commands" (written by the HMI)
+## Command channel (written by the dashboard)
 
 | Field | Meaning |
 |---|---|
@@ -65,10 +64,10 @@ GET /channels/<id>/feeds/last.json?api_key=<command read key> HTTP/1.0
 
 every 1 s. It only executes an entry with a higher `entry_id` than the last
 one. The first read after a restart is skipped, so an old command is never
-executed. An empty channel returns `-1`.
+executed. An empty channel returns status 404 with body `-1`.
 
 The Arduino reports the result in field7/field8 of its next status upload,
-so the HMI can show "Fill: ok" or "rejected".
+so the dashboard can show "Fill: ok" or "rejected".
 
 ## Rules in the Arduino (statemachine.c)
 
@@ -86,19 +85,30 @@ CRITICAL goes back to NORMAL when the level is inside the safe band
 FAULT is left after 3 good readings.
 
 The sensor height is kept in RAM. After a restart the Arduino starts with
-`SENSOR_TO_BOTTOM_MM` from config.h again; set it again in the HMI or change
+`SENSOR_TO_BOTTOM_MM` from config.h again; set it again in the dashboard or change
 the default in config.h.
 
 ## Timing
 
-| What | Paid (default) | Free | Limited by |
-|---|---|---|---|
-| measure + control + act | 100 ms | 100 ms | TC3 interrupt |
-| status upload | 1 s | 15 s | ThingSpeak license |
-| command read | 1 s | 3 s | choice |
-| HMI status read | 1 s | 5 s | choice |
-| HMI command | max 1 per 1 s | max 1 per 15 s | ThingSpeak license |
-| "connection lost" in HMI | 3 s | 45 s | 3 missed uploads |
+| What | Period |
+|---|---|
+| measure + control + act | 100 ms (TC3 interrupt) |
+| status upload (Arduino -> server) | 1 s |
+| command read (Arduino <- server) | 1 s |
+| dashboard status read | 1 s |
+| dashboard graph read | 5 s |
+| dashboard command | max 1 per 1 s |
+| "connection lost" in the dashboard | after 3 s without a new status |
+
+## Server keys and logs
+
+- The Arduino keys (`STATUS_WRITE_KEY`, `COMMAND_CHANNEL_ID`,
+  `COMMAND_READ_KEY`) are read by the server from `main/secrets.h`.
+- The dashboard gets a new read key (status) and write key (commands) every
+  time the server starts; they are put into the page by the server.
+- Every entry is saved in `server/logs/status_<date>.csv` and
+  `server/logs/commands_<date>.csv`. The server keeps the last 20000
+  entries per channel in memory (about 5.5 hours).
 
 Note: one HTTP request takes about 0.2-0.5 s, so with 1 s uploads and 1 s
 command reads the Wi-Fi is busy most of the time. The tank control does not

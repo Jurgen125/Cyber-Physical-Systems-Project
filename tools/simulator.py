@@ -1,16 +1,13 @@
-"""Fake Arduino: test the ThingSpeak protocol and the HMI without hardware.
+"""Fake Arduino: test the server and the dashboard without hardware.
 
 It does what main/ does: every 100 ms a cycle (state machine + pump with the
-same rules as statemachine.c and pump.c), every 15 s an HTTP POST of the
-status, every 3 s an HTTP GET of the newest command. The "tank" is a simple
-model: the pump fills or drains 4 mm per second.
+same rules as statemachine.c and pump.c), every 1 s an HTTP POST of the
+status and every 1 s an HTTP GET of the newest command. The "tank" is a
+simple model: the pump fills or drains 4 mm per second.
 
-With the fake server (no internet):
-    python tools/fake_thingspeak.py --min-gap 2
-    python tools/simulator.py --upload 2 --start-cm 12
-
-With the real ThingSpeak (use your own keys, never commit them):
-    python tools/simulator.py --base https://api.thingspeak.com --status-key ... --cmd-channel ... --cmd-key ...
+    python server/flowstate_server.py --test     (window 1)
+    python tools/simulator.py                    (window 2)
+Then open http://127.0.0.1:9100 for the dashboard.
 """
 import argparse
 import json
@@ -156,6 +153,8 @@ def http(url, data=None):
         body = urllib.parse.urlencode(data).encode() if data is not None else None
         with urllib.request.urlopen(urllib.request.Request(url, data=body), timeout=5) as r:
             return r.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.read().decode()                 # e.g. 404 "-1" = empty command channel
     except (urllib.error.URLError, OSError) as e:
         print(f"  HTTP failed: {e}")
         return None
@@ -167,8 +166,8 @@ def main():
     ap.add_argument("--status-key", default="STATUSWRITE")
     ap.add_argument("--cmd-channel", default="1002")
     ap.add_argument("--cmd-key", default="CMDREAD")
-    ap.add_argument("--upload", type=float, default=15.0, help="seconds between status uploads")
-    ap.add_argument("--poll", type=float, default=3.0, help="seconds between command reads")
+    ap.add_argument("--upload", type=float, default=1.0, help="seconds between status uploads")
+    ap.add_argument("--poll", type=float, default=1.0, help="seconds between command reads")
     ap.add_argument("--start-cm", type=float, default=12.0)
     ap.add_argument("--fault-at", type=float, default=None, help="seconds until a 5 s sensor fault")
     args = ap.parse_args()
